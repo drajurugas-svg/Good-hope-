@@ -1,0 +1,2433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GOOD HOPE SACCO Ltd — Management System</title>
+<!--
+  ============================================================
+  FIREBASE SETUP — do this once to make the system truly online
+  ============================================================
+  1. Go to https://console.firebase.google.com and sign in with any Google account.
+  2. Click "Add project", name it (e.g. "goodhope-sacco"), finish the wizard.
+  3. In the left menu: Build > Firestore Database > Create database >
+     start in "Production mode" > choose a location close to Uganda (e.g. europe-west or africa-south1 if offered).
+  4. In the left menu: Build > Authentication > Get started > enable "Email/Password" sign-in method.
+  5. Still in Authentication > Users tab > "Add user" — create a login (email + password)
+     for each staff member who should access the system.
+  6. In the left menu: Project settings (gear icon) > scroll to "Your apps" > click the </> (Web) icon >
+     register an app (any nickname) > copy the firebaseConfig object shown.
+  7. Paste those values into the firebaseConfig block below, replacing the placeholder text.
+  8. In Firestore Database > Rules tab, paste these rules and click Publish (keeps data readable
+     only to logged-in staff):
+       rules_version = '2';
+       service cloud.firestore {
+         match /databases/{database}/documents {
+           match /{document=**} {
+             allow read, write: if request.auth != null;
+           }
+         }
+       }
+  9. Save this file, then host it — the simplest no-code way is https://app.netlify.com/drop:
+     drag this HTML file into that page and it gives you a public web address instantly.
+  Until you complete these steps, the system keeps working exactly as before (device-only storage).
+-->
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap');
+  /* Fonts load async — system fonts used as fallback for instant render */
+
+  :root {
+    --navy: #0D1B2A;
+    --navy-mid: #1A2F4A;
+    --navy-light: #243B55;
+    --gold: #C9A84C;
+    --gold-light: #E8C96A;
+    --gold-pale: #FBF3DC;
+    --white: #FFFFFF;
+    --gray-50: #F5F7FA;
+    --gray-100: #EAF0F6;
+    --gray-200: #D1DCE8;
+    --gray-500: #6B7C93;
+    --gray-700: #374151;
+    --success: #16A34A;
+    --danger: #DC2626;
+    --warning: #D97706;
+    --info: #0369A1;
+    --sidebar-w: 230px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Inter', sans-serif; background: var(--gray-50); color: var(--gray-700); display: flex; min-height: 100vh; font-size: 14px; }
+
+  /* SIDEBAR */
+  #sidebar {
+    width: var(--sidebar-w); background: var(--navy); color: var(--white);
+    display: flex; flex-direction: column; position: fixed; top: 0; left: 0; height: 100vh; overflow-y: auto; z-index: 100;
+  }
+  .sac-brand { padding: 20px 16px 16px; border-bottom: 1px solid var(--navy-light); }
+  .sac-brand .logo-ring { width: 44px; height: 44px; border-radius: 50%; background: var(--gold); display: flex; align-items: center; justify-content: center; font-family: 'Playfair Display', serif; font-size: 18px; font-weight: 700; color: var(--navy); margin-bottom: 10px; }
+  .sac-brand h1 { font-family: 'Playfair Display', serif; font-size: 13px; font-weight: 700; color: var(--gold); line-height: 1.3; }
+  .sac-brand p { font-size: 10px; color: var(--gray-500); margin-top: 2px; }
+
+  .nav-section { padding: 10px 0; }
+  .nav-label { font-size: 9px; font-weight: 600; color: var(--gray-500); text-transform: uppercase; letter-spacing: 1px; padding: 6px 16px 4px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 9px 16px; cursor: pointer;
+    font-size: 12.5px; color: #A8B8CC; transition: all 0.15s; border-left: 3px solid transparent;
+  }
+  .nav-item:hover { background: var(--navy-light); color: var(--white); }
+  .nav-item.active { background: rgba(201,168,76,0.15); color: var(--gold); border-left-color: var(--gold); }
+  .nav-item .icon { width: 16px; text-align: center; font-size: 13px; flex-shrink: 0; }
+
+  /* MAIN */
+  #main { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; }
+
+  .topbar {
+    background: var(--white); padding: 12px 28px; display: flex; align-items: center;
+    justify-content: space-between; border-bottom: 1px solid var(--gray-200); position: sticky; top: 0; z-index: 50;
+  }
+  .topbar h2 { font-size: 17px; font-weight: 600; color: var(--navy); }
+  .topbar-right { display: flex; align-items: center; gap: 12px; }
+  .badge-date { font-size: 11px; color: var(--gray-500); background: var(--gray-100); padding: 4px 10px; border-radius: 20px; }
+
+  .page { display: none; padding: 24px 28px; }
+  .page.active { display: block; }
+
+  /* CARDS */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 24px; }
+  .kpi-card {
+    background: var(--white); border-radius: 10px; padding: 18px 20px;
+    border-left: 4px solid var(--gold); box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+  }
+  .kpi-card .kpi-label { font-size: 11px; color: var(--gray-500); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .kpi-card .kpi-value { font-size: 22px; font-weight: 700; color: var(--navy); }
+  .kpi-card .kpi-sub { font-size: 11px; color: var(--gray-500); margin-top: 4px; }
+  .kpi-card.green { border-left-color: var(--success); }
+  .kpi-card.red { border-left-color: var(--danger); }
+  .kpi-card.blue { border-left-color: var(--info); }
+
+  /* SECTION CARD */
+  .card { background: var(--white); border-radius: 10px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); margin-bottom: 20px; }
+  .card-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--gray-100); }
+  .card-header h3 { font-size: 14px; font-weight: 600; color: var(--navy); }
+  .card-body { padding: 20px; }
+
+  /* BUTTONS */
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 6px; font-size: 12.5px; font-weight: 500; cursor: pointer; border: none; transition: all 0.15s; }
+  .btn-primary { background: var(--navy); color: var(--white); }
+  .btn-primary:hover { background: var(--navy-light); }
+  .btn-gold { background: var(--gold); color: var(--navy); }
+  .btn-gold:hover { background: var(--gold-light); }
+  .btn-outline { background: transparent; border: 1px solid var(--gray-200); color: var(--gray-700); }
+  .btn-outline:hover { border-color: var(--navy); color: var(--navy); }
+  .btn-danger { background: var(--danger); color: var(--white); }
+  .btn-danger:hover { background: #B91C1C; }
+  .btn-sm { padding: 4px 10px; font-size: 11.5px; }
+  .btn-success { background: var(--success); color: var(--white); }
+
+  /* FORMS */
+  .form-grid { display: grid; gap: 14px; }
+  .form-grid-2 { grid-template-columns: 1fr 1fr; }
+  .form-grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .form-grid-4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+  .form-group label { display: block; font-size: 12px; font-weight: 500; color: var(--navy); margin-bottom: 5px; }
+  .form-group input, .form-group select, .form-group textarea {
+    width: 100%; padding: 8px 11px; border: 1px solid var(--gray-200); border-radius: 6px;
+    font-size: 13px; font-family: 'Inter', sans-serif; color: var(--gray-700);
+    transition: border-color 0.15s;
+  }
+  .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+    outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(201,168,76,0.12);
+  }
+  .form-actions { display: flex; gap: 10px; margin-top: 6px; }
+
+  /* TABLES */
+  .table-wrapper { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  thead { background: var(--navy); color: var(--white); }
+  thead th { padding: 10px 12px; text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap; }
+  tbody tr { border-bottom: 1px solid var(--gray-100); transition: background 0.1s; }
+  tbody tr:hover { background: var(--gray-50); }
+  tbody td { padding: 9px 12px; vertical-align: middle; }
+  .tfoot-row td { font-weight: 600; background: var(--gold-pale); border-top: 2px solid var(--gold); }
+
+  /* STATUS BADGES */
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 10.5px; font-weight: 600; }
+  .badge-active { background: #DCFCE7; color: #166534; }
+  .badge-inactive { background: #FEE2E2; color: #991B1B; }
+  .badge-pending { background: #FEF3C7; color: #92400E; }
+  .badge-approved { background: #DBEAFE; color: #1E40AF; }
+  .badge-settled { background: #F3F4F6; color: #374151; }
+  .badge-overdue { background: #FEE2E2; color: #991B1B; }
+  .badge-matured { background: #DCFCE7; color: #166534; }
+
+  /* SEARCH BAR */
+  .search-bar { display: flex; gap: 10px; margin-bottom: 16px; align-items: center; }
+  .search-bar input { flex: 1; max-width: 280px; }
+  .search-bar select { max-width: 160px; }
+
+  /* MODAL */
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 200; align-items: center; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--white); border-radius: 12px; width: 90%; max-width: 640px; max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.3); }
+  .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 18px 22px; border-bottom: 1px solid var(--gray-100); }
+  .modal-header h3 { font-size: 15px; font-weight: 600; color: var(--navy); }
+  .modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--gray-500); line-height: 1; }
+  .modal-body { padding: 22px; }
+  .modal-footer { padding: 16px 22px; border-top: 1px solid var(--gray-100); display: flex; gap: 10px; justify-content: flex-end; }
+
+  /* ALERTS */
+  .alert { padding: 11px 14px; border-radius: 6px; font-size: 12.5px; margin-bottom: 14px; }
+  .alert-info { background: #EFF6FF; border-left: 3px solid var(--info); color: #1E40AF; }
+  .alert-success { background: #F0FDF4; border-left: 3px solid var(--success); color: #166534; }
+  .alert-warning { background: #FFFBEB; border-left: 3px solid var(--warning); color: #92400E; }
+
+  /* DIVIDER */
+  .divider { border: none; border-top: 1px solid var(--gray-100); margin: 18px 0; }
+
+  /* REPORT SECTION */
+  .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+
+  /* LOAN SCHEDULE */
+  .schedule-summary { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; margin-bottom: 16px; }
+  .sum-box { background: var(--gold-pale); border-radius: 8px; padding: 14px; text-align: center; }
+  .sum-box .sum-val { font-size: 18px; font-weight: 700; color: var(--navy); }
+  .sum-box .sum-lbl { font-size: 10px; color: var(--gray-500); margin-top: 3px; }
+
+  /* PRINT */
+  @media print {
+    #sidebar, .topbar, .btn, .search-bar, .modal-overlay { display: none !important; }
+    #main { margin-left: 0; }
+    .page { display: block !important; padding: 10px; }
+  }
+
+  /* MOBILE MENU BUTTON */
+  #mobile-menu-btn {
+    display: none;
+    position: fixed;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 300;
+    background: var(--navy);
+    color: var(--gold);
+    border: 2px solid var(--gold);
+    border-radius: 30px;
+    padding: 12px 28px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    font-family: 'Inter', sans-serif;
+    white-space: nowrap;
+  }
+  #sidebar-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 99;
+  }
+  @media (max-width: 600px) {
+    :root { --sidebar-w: 0px; }
+    #sidebar { transform: translateX(-100%); transition: transform 0.25s ease; }
+    #sidebar.open { transform: translateX(0); width: 240px; }
+    #sidebar.open + #sidebar-overlay { display: block; }
+    #mobile-menu-btn { display: block; }
+    .kpi-grid { grid-template-columns: 1fr; }
+    .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }
+  }
+
+  /* EMPTY STATE */
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--gray-500); }
+  .empty-state .empty-icon { font-size: 36px; margin-bottom: 10px; }
+  .empty-state p { font-size: 13px; }
+
+  /* HOW TO USE */
+  .how-section h4 { font-size: 13px; font-weight: 600; color: var(--navy); margin-bottom: 8px; margin-top: 16px; }
+  .how-section ol, .how-section ul { padding-left: 18px; }
+  .how-section li { font-size: 12.5px; margin-bottom: 4px; line-height: 1.5; }
+  .step-num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; background: var(--navy); color: var(--gold); border-radius: 50%; font-size: 11px; font-weight: 700; margin-right: 8px; }
+
+  /* CHART OF ACCOUNTS */
+  .coa-type { background: var(--navy); color: var(--gold); font-size: 11px; font-weight: 700; padding: 6px 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .coa-total { background: var(--gold-pale); font-weight: 600; }
+
+  /* DASHBOARD CHARTS */
+  .mini-chart { display: flex; gap: 4px; align-items: flex-end; height: 60px; margin-top: 10px; }
+  .bar { flex: 1; background: var(--gold); border-radius: 3px 3px 0 0; min-width: 8px; }
+</style>
+</head>
+<body>
+
+<!-- LOADING OVERLAY -->
+<div id="loading-overlay" style="display:flex;position:fixed;inset:0;background:rgba(13,27,42,0.92);z-index:9999;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
+  <div style="width:52px;height:52px;border-radius:50%;background:#C9A84C;display:flex;align-items:center;justify-content:center;font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:#0D1B2A;">GH</div>
+  <div style="color:#C9A84C;font-family:'Inter',sans-serif;font-size:14px;font-weight:600;">GOOD HOPE SACCO Ltd</div>
+  <div style="color:#A8B8CC;font-size:12px;">Connecting to cloud storage…</div>
+  <div style="width:120px;height:3px;background:#1A2F4A;border-radius:3px;overflow:hidden;margin-top:4px;">
+    <div style="height:100%;background:#C9A84C;border-radius:3px;animation:loadbar 1.5s ease-in-out infinite;"></div>
+  </div>
+</div>
+<style>
+@keyframes loadbar{0%{width:0%;margin-left:0}50%{width:80%;margin-left:10%}100%{width:0%;margin-left:100%}}
+</style>
+
+<!-- AUTH GATE (Staff Login) — only shown once Firebase is configured -->
+<div id="auth-gate" style="display:none;position:fixed;inset:0;background:var(--navy);z-index:9998;align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:20px;">
+  <div style="width:56px;height:56px;border-radius:50%;background:var(--gold);display:flex;align-items:center;justify-content:center;font-family:'Playfair Display',serif;font-size:22px;font-weight:700;color:var(--navy);">GH</div>
+  <div style="color:var(--gold);font-family:'Playfair Display',serif;font-size:18px;font-weight:700;">GOOD HOPE SACCO Ltd</div>
+  <div style="color:#A8B8CC;font-size:12.5px;margin-bottom:6px;">Staff Login</div>
+  <div style="background:white;border-radius:10px;padding:22px;width:100%;max-width:320px;">
+    <div class="form-group"><label>Email</label><input type="email" id="auth-email" placeholder="you@goodhopesacco.org" style="width:100%;"></div>
+    <div class="form-group" style="margin-top:10px;"><label>Password</label><input type="password" id="auth-password" placeholder="••••••••" style="width:100%;"></div>
+    <button class="btn btn-gold" style="width:100%;margin-top:14px;justify-content:center;" onclick="staffLogin()">Log In</button>
+    <div id="auth-error" style="color:var(--danger);font-size:12px;margin-top:10px;"></div>
+  </div>
+  <div style="color:#6B7C93;font-size:11px;max-width:320px;text-align:center;">Ask your SACCO administrator for a login if you don't have one yet.</div>
+</div>
+
+<!-- SIDEBAR -->
+<nav id="sidebar">
+  <div class="sac-brand">
+    <div class="logo-ring">GH</div>
+    <h1>GOOD HOPE<br>SACCO Ltd</h1>
+    <p>Moyo District, Uganda</p>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Overview</div>
+    <div class="nav-item active" onclick="showPage('dashboard')"><span class="icon">📊</span> Dashboard</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Membership</div>
+    <div class="nav-item" onclick="showPage('members')"><span class="icon">👥</span> Members</div>
+    <div class="nav-item" onclick="showPage('group-savings')"><span class="icon">🤝</span> Group Savings</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Savings & Deposits</div>
+    <div class="nav-item" onclick="showPage('savings')"><span class="icon">💰</span> Savings</div>
+    <div class="nav-item" onclick="showPage('fixed-deposits')"><span class="icon">🏦</span> Fixed Deposits</div>
+    <div class="nav-item" onclick="showPage('atm-withdrawal')"><span class="icon">🏧</span> ATM Withdrawal</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Loans</div>
+    <div class="nav-item" onclick="showPage('loans')"><span class="icon">📋</span> Loan Register</div>
+    <div class="nav-item" onclick="showPage('repayments')"><span class="icon">💳</span> Loan Repayment</div>
+    <div class="nav-item" onclick="showPage('schedule')"><span class="icon">📅</span> Loan Schedule</div>
+    <div class="nav-item" onclick="showPage('overdue')"><span class="icon">⚠️</span> Overdue Tracker</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Finance</div>
+    <div class="nav-item" onclick="showPage('cashbook')"><span class="icon">📒</span> Cash Book</div>
+    <div class="nav-item" onclick="showPage('chart-accounts')"><span class="icon">🗂️</span> Chart of Accounts</div>
+    <div class="nav-item" onclick="showPage('interest-calc')"><span class="icon">🧮</span> Interest Calc</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Reports</div>
+    <div class="nav-item" onclick="showPage('monthly-report')"><span class="icon">📄</span> Monthly Report</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Self-Service</div>
+    <div class="nav-item" onclick="showPage('member-portal')"><span class="icon">🔑</span> Member Portal</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Help</div>
+    <div class="nav-item" onclick="showPage('how-to-use')"><span class="icon">❓</span> How to Use</div>
+    <div class="nav-item" onclick="openShareModal()"><span class="icon">📲</span> Share / QR Code</div>
+  </div>
+  <div class="nav-section">
+    <div class="nav-label">Admin</div>
+    <div class="nav-item" onclick="openResetModal()" style="color:#F87171;"><span class="icon">🗑️</span> Reset Data</div>
+  </div>
+</nav>
+
+<!-- Mobile sidebar overlay -->
+<div id="sidebar-overlay" onclick="closeSidebar()"></div>
+
+<!-- Mobile menu button -->
+<button id="mobile-menu-btn" onclick="toggleSidebar()">☰ &nbsp;MENU</button>
+<div id="main">
+  <div class="topbar">
+    <h2 id="page-title">Dashboard</h2>
+    <div class="topbar-right">
+      <span class="badge-date" id="current-date"></span>
+      <button class="btn btn-outline btn-sm" onclick="window.print()">🖨️ Print</button>
+      <button class="btn btn-outline btn-sm" id="logout-btn" style="display:none;" onclick="staffLogout()">🚪 Log Out</button>
+    </div>
+  </div>
+
+  <!-- ===== DASHBOARD ===== -->
+  <div class="page active" id="page-dashboard">
+    <div class="kpi-grid" id="kpi-grid"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      <div class="card">
+        <div class="card-header"><h3>Recent Members</h3><button class="btn btn-outline btn-sm" onclick="showPage('members')">View All</button></div>
+        <div class="card-body" id="dash-recent-members"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>Active Loans Summary</h3><button class="btn btn-outline btn-sm" onclick="showPage('loans')">View All</button></div>
+        <div class="card-body" id="dash-loans-summary"></div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px;">
+      <div class="card">
+        <div class="card-header"><h3>Overdue Alerts</h3></div>
+        <div class="card-body" id="dash-overdue"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>Recent Cash Book Entries</h3></div>
+        <div class="card-body" id="dash-cashbook"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MEMBERS ===== -->
+  <div class="page" id="page-members">
+    <div class="card">
+      <div class="card-header">
+        <h3>Member Register</h3>
+        <button class="btn btn-primary" onclick="openModal('modal-member')">+ Add Member</button>
+      </div>
+      <div class="card-body">
+        <div class="search-bar">
+          <input type="text" id="member-search" placeholder="Search by name, ID, phone…" oninput="renderMembers()">
+          <select id="member-filter-status" onchange="renderMembers()">
+            <option value="">All Status</option>
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+          </select>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr>
+              <th>#</th><th>Member ID</th><th>Full Name</th><th>NIN/ID</th><th>Phone</th>
+              <th>Address</th><th>Date Joined</th><th>Share Capital</th><th>Entrance Fee</th>
+              <th>Status</th><th>Next of Kin</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="members-tbody"></tbody>
+            <tfoot><tr class="tfoot-row" id="members-tfoot"></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== SAVINGS ===== -->
+  <div class="page" id="page-savings">
+    <div class="card">
+      <div class="card-header">
+        <h3>Savings Register</h3>
+        <button class="btn btn-primary" onclick="openModal('modal-saving')">+ Add Transaction</button>
+      </div>
+      <div class="card-body">
+        <div class="search-bar">
+          <input type="text" id="savings-search" placeholder="Search by name, member ID…" oninput="renderSavings()">
+          <select id="savings-filter-type" onchange="renderSavings()">
+            <option value="">All Types</option>
+            <option value="Deposit">Deposit</option>
+            <option value="Withdrawal">Withdrawal</option>
+          </select>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr>
+              <th>#</th><th>Member ID</th><th>Member Name</th><th>Date</th>
+              <th>Type</th><th>Amount (UGX)</th><th>Running Balance (UGX)</th>
+              <th>Interest Rate (%)</th><th>Interest Earned (UGX)</th><th>Notes</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="savings-tbody"></tbody>
+            <tfoot><tr class="tfoot-row" id="savings-tfoot"></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== ATM WITHDRAWAL ===== -->
+  <div class="page" id="page-atm-withdrawal">
+    <div class="card" id="atm-form-card">
+      <div class="card-header"><h3>🏧 ATM / Quick Withdrawal</h3></div>
+      <div class="card-body">
+        <div class="form-grid form-grid-2">
+          <div class="form-group"><label>Member ID *</label>
+            <select id="atm-member-id" onchange="atmMemberChanged()"><option value="">-- Select Member --</option></select>
+          </div>
+          <div class="form-group"><label>Member Name</label><input type="text" id="atm-member-name" readonly></div>
+        </div>
+        <div class="kpi-grid" style="grid-template-columns:repeat(3,1fr);margin:14px 0;">
+          <div class="kpi-card blue"><div class="kpi-label">Available Savings Balance</div><div class="kpi-value" id="atm-balance-display">UGX 0</div><div class="kpi-sub">as of today</div></div>
+          <div class="kpi-card"><div class="kpi-label">Daily Withdrawal Limit (UGX)</div><div class="kpi-value" style="font-size:15px;"><input type="number" id="atm-daily-limit" value="2000000" style="width:100%;border:none;font-weight:700;font-size:15px;color:var(--navy);background:transparent;" onchange="saveATMLimit()"></div><div class="kpi-sub">editable</div></div>
+          <div class="kpi-card green"><div class="kpi-label">Withdrawn Today (this member)</div><div class="kpi-value" id="atm-today-display">UGX 0</div><div class="kpi-sub" id="atm-limit-remaining">Limit remaining: —</div></div>
+        </div>
+        <div class="form-grid form-grid-2">
+          <div class="form-group"><label>Withdrawal Amount (UGX) *</label><input type="number" id="atm-amount" placeholder="0"></div>
+          <div class="form-group"><label>Authorized By (Staff Name) *</label><input type="text" id="atm-staff" placeholder="Teller / Staff name"></div>
+          <div class="form-group" style="grid-column:1/-1;"><label>Notes</label><input type="text" id="atm-notes" placeholder="Optional"></div>
+        </div>
+      </div>
+      <div class="modal-footer" style="padding:0 20px 20px;justify-content:flex-start;">
+        <button class="btn btn-primary" onclick="processATMWithdrawal()">💸 Process Withdrawal</button>
+      </div>
+    </div>
+
+    <div class="card" id="atm-receipt-card" style="display:none;">
+      <div class="card-header">
+        <h3>✅ Withdrawal Successful</h3>
+        <div>
+          <button class="btn btn-outline btn-sm" onclick="window.print()">🖨️ Print</button>
+          <button class="btn btn-outline btn-sm" onclick="smsATMReceipt()">📱 SMS</button>
+          <button class="btn btn-primary btn-sm" onclick="resetATMForm()">+ New Withdrawal</button>
+        </div>
+      </div>
+      <div class="card-body" id="atm-receipt-body"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h3>Recent ATM Withdrawals</h3></div>
+      <div class="card-body">
+        <div class="table-wrapper">
+          <table>
+            <thead><tr>
+              <th>#</th><th>Ref</th><th>Member ID</th><th>Name</th><th>Date</th>
+              <th>Amount (UGX)</th><th>Balance After (UGX)</th><th>Authorized By</th>
+            </tr></thead>
+            <tbody id="atm-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== FIXED DEPOSITS ===== -->
+  <div class="page" id="page-fixed-deposits">
+    <div class="card">
+      <div class="card-header">
+        <h3>Fixed Deposit Register</h3>
+        <button class="btn btn-primary" onclick="openModal('modal-fixed-deposit')">+ Add Fixed Deposit</button>
+      </div>
+      <div class="card-body">
+        <div class="search-bar">
+          <input type="text" id="fd-search" placeholder="Search by name, member ID…" oninput="renderFixedDeposits()">
+          <select id="fd-filter-status" onchange="renderFixedDeposits()">
+            <option value="">All Status</option>
+            <option value="Active">Active</option>
+            <option value="Matured">Matured</option>
+            <option value="Withdrawn">Withdrawn</option>
+          </select>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr>
+              <th>#</th><th>Member ID</th><th>Member Name</th><th>Deposit Date</th>
+              <th>Principal (UGX)</th><th>Term (Months)</th><th>Rate (%)</th>
+              <th>Maturity Date</th><th>Maturity Amount (UGX)</th><th>Status</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="fd-tbody"></tbody>
+            <tfoot><tr class="tfoot-row" id="fd-tfoot"></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== GROUP SAVINGS ===== -->
+  <div class="page" id="page-group-savings">
+    <div class="card">
+      <div class="card-header">
+        <h3>Group Savings Register</h3>
+        <button class="btn btn-primary" onclick="openModal('modal-group-saving')">+ Add Group Entry</button>
+      </div>
+      <div class="card-body">
+        <div class="search-bar">
+          <input type="text" id="gs-search" placeholder="Search by group or member…" oninput="renderGroupSavings()">
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr>
+              <th>#</th><th>Group Name</th><th>Member Name</th><th>Date</th>
+              <th>Type</th><th>Amount (UGX)</th><th>Running Balance (UGX)</th><th>Notes</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="gs-tbody"></tbody>
+            <tfoot><tr class="tfoot-row" id="gs-tfoot"></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== LOANS ===== -->
+  <div class="page" id="page-loans">
+    <div class="card">
+      <div class="card-header">
+        <h3>Loan Register</h3>
+        <button class="btn btn-primary" onclick="openModal('modal-loan')">+ New Loan</button>
+      </div>
+      <div class="card-body">
+        <div class="search-bar">
+          <input type="text" id="loan-search" placeholder="Search by name, loan ID…" oninput="renderLoans()">
+          <select id="loan-filter-status" onchange="renderLoans()">
+            <option value="">All Status</option>
+            <option value="Active">Active</option>
+            <option value="Settled">Settled</option>
+            <option value="Overdue">Overdue</option>
+            <option value="Pending">Pending Approval</option>
+          </select>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr>
+              <th>#</th><th>Loan ID</th><th>Member ID</th><th>Member Name</th><th>App. Date</th>
+              <th>Amount (UGX)</th><th>Purpose</th><th>Rate (%)</th><th>Term (Mo)</th>
+              <th>Monthly Inst.</th><th>Disburse Date</th><th>Total Repayable</th>
+              <th>Outstanding</th><th>Status</th><th>Guarantor 1</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="loans-tbody"></tbody>
+            <tfoot><tr class="tfoot-row" id="loans-tfoot"></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== LOAN REPAYMENT ===== -->
+  <div class="page" id="page-repayments">
+    <div class="card">
+      <div class="card-header">
+        <h3>Loan Repayment Register</h3>
+        <button class="btn btn-primary" onclick="openModal('modal-repayment')">+ Record Repayment</button>
+      </div>
+      <div class="card-body">
+        <div class="search-bar">
+          <input type="text" id="rep-search" placeholder="Search by loan ID, member…" oninput="renderRepayments()">
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr>
+              <th>#</th><th>Loan ID</th><th>Member Name</th><th>Payment Date</th>
+              <th>Amount Paid (UGX)</th><th>Principal Paid</th><th>Interest Paid</th>
+              <th>Balance Before</th><th>Balance After</th><th>Mode</th><th>Notes</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="rep-tbody"></tbody>
+            <tfoot><tr class="tfoot-row" id="rep-tfoot"></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== LOAN SCHEDULE ===== -->
+  <div class="page" id="page-schedule">
+    <div class="card">
+      <div class="card-header"><h3>Loan Amortisation Schedule Calculator</h3></div>
+      <div class="card-body">
+        <div class="form-grid form-grid-4" style="margin-bottom:16px;">
+          <div class="form-group">
+            <label>Loan Amount (UGX)</label>
+            <input type="number" id="sch-amount" placeholder="e.g. 1000000" oninput="calcSchedule()">
+          </div>
+          <div class="form-group">
+            <label>Annual Interest Rate (%)</label>
+            <input type="number" id="sch-rate" placeholder="e.g. 18" step="0.1" oninput="calcSchedule()">
+          </div>
+          <div class="form-group">
+            <label>Term (Months)</label>
+            <input type="number" id="sch-term" placeholder="e.g. 12" oninput="calcSchedule()">
+          </div>
+          <div class="form-group">
+            <label>Disbursement Date</label>
+            <input type="date" id="sch-date" oninput="calcSchedule()">
+          </div>
+        </div>
+        <div class="schedule-summary" id="schedule-summary" style="display:none;"></div>
+        <div class="table-wrapper" id="schedule-table-wrapper" style="display:none;">
+          <table>
+            <thead><tr>
+              <th>#</th><th>Payment Date</th><th>Opening Balance</th><th>Monthly Payment</th>
+              <th>Principal</th><th>Interest</th><th>Closing Balance</th>
+            </tr></thead>
+            <tbody id="schedule-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== OVERDUE TRACKER ===== -->
+  <div class="page" id="page-overdue">
+    <div class="card">
+      <div class="card-header">
+        <h3>Overdue Loan Tracker</h3>
+        <button class="btn btn-gold" onclick="refreshOverdue()">🔄 Refresh</button>
+      </div>
+      <div class="card-body">
+        <div class="alert alert-warning" id="overdue-alert"></div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr>
+              <th>#</th><th>Loan ID</th><th>Member ID</th><th>Member Name</th>
+              <th>Loan Amount (UGX)</th><th>Monthly Payment</th><th>Due Date</th>
+              <th>Days Overdue</th><th>Status</th><th>Action Taken</th><th>Update</th>
+            </tr></thead>
+            <tbody id="overdue-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== CASH BOOK ===== -->
+  <div class="page" id="page-cashbook">
+    <div class="card">
+      <div class="card-header">
+        <h3>Cash Book — Daily Income & Expenditure</h3>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <div class="form-group" style="margin:0;">
+            <input type="number" id="cb-opening" placeholder="Opening Balance (UGX)" style="width:200px;" oninput="saveOpeningBalance()">
+          </div>
+          <button class="btn btn-primary" onclick="openModal('modal-cashbook')">+ Add Entry</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="search-bar">
+          <input type="text" id="cb-search" placeholder="Search entries…" oninput="renderCashBook()">
+          <select id="cb-filter-cat" onchange="renderCashBook()">
+            <option value="">All Categories</option>
+            <option value="Loan Disbursement">Loan Disbursement</option>
+            <option value="Loan Repayment">Loan Repayment</option>
+            <option value="Savings Deposit">Savings Deposit</option>
+            <option value="Savings Withdrawal">Savings Withdrawal</option>
+            <option value="Fixed Deposit">Fixed Deposit</option>
+            <option value="Administrative">Administrative</option>
+            <option value="Interest Income">Interest Income</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+        <div class="table-wrapper">
+          <table>
+            <thead><tr>
+              <th>#</th><th>Date</th><th>Description</th><th>Income (UGX)</th>
+              <th>Expenditure (UGX)</th><th>Running Balance (UGX)</th><th>Category</th><th>Reference</th><th>Actions</th>
+            </tr></thead>
+            <tbody id="cb-tbody"></tbody>
+            <tfoot><tr class="tfoot-row" id="cb-tfoot"></tr></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== INTEREST CALCULATOR ===== -->
+  <div class="page" id="page-interest-calc">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+      <div class="card">
+        <div class="card-header"><h3>🧮 Simple Interest Calculator</h3></div>
+        <div class="card-body">
+          <div class="form-grid">
+            <div class="form-group"><label>Principal (UGX)</label><input type="number" id="si-principal" placeholder="e.g. 500000" oninput="calcSimpleInterest()"></div>
+            <div class="form-group"><label>Annual Rate (%)</label><input type="number" id="si-rate" placeholder="e.g. 18" step="0.1" oninput="calcSimpleInterest()"></div>
+            <div class="form-group"><label>Time (Months)</label><input type="number" id="si-time" placeholder="e.g. 12" oninput="calcSimpleInterest()"></div>
+          </div>
+          <div class="card" style="margin-top:16px;background:var(--gold-pale);" id="si-result" hidden>
+            <div class="card-body">
+              <p style="font-size:12px;color:var(--gray-500);">Interest Earned</p>
+              <p style="font-size:24px;font-weight:700;color:var(--navy);" id="si-interest-val"></p>
+              <p style="font-size:12px;color:var(--gray-500);margin-top:8px;">Total Amount</p>
+              <p style="font-size:20px;font-weight:600;color:var(--navy);" id="si-total-val"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>🏦 Compound Interest Calculator</h3></div>
+        <div class="card-body">
+          <div class="form-grid">
+            <div class="form-group"><label>Principal (UGX)</label><input type="number" id="ci-principal" placeholder="e.g. 500000" oninput="calcCompoundInterest()"></div>
+            <div class="form-group"><label>Annual Rate (%)</label><input type="number" id="ci-rate" placeholder="e.g. 18" step="0.1" oninput="calcCompoundInterest()"></div>
+            <div class="form-group"><label>Time (Months)</label><input type="number" id="ci-time" placeholder="e.g. 12" oninput="calcCompoundInterest()"></div>
+            <div class="form-group">
+              <label>Compounding</label>
+              <select id="ci-freq" onchange="calcCompoundInterest()">
+                <option value="12">Monthly</option>
+                <option value="4">Quarterly</option>
+                <option value="2">Semi-Annual</option>
+                <option value="1">Annually</option>
+              </select>
+            </div>
+          </div>
+          <div class="card" style="margin-top:16px;background:var(--gold-pale);" id="ci-result" hidden>
+            <div class="card-body">
+              <p style="font-size:12px;color:var(--gray-500);">Interest Earned</p>
+              <p style="font-size:24px;font-weight:700;color:var(--navy);" id="ci-interest-val"></p>
+              <p style="font-size:12px;color:var(--gray-500);margin-top:8px;">Total Amount</p>
+              <p style="font-size:20px;font-weight:600;color:var(--navy);" id="ci-total-val"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="grid-column:span 2;">
+        <div class="card-header"><h3>📊 Savings Interest Projection</h3></div>
+        <div class="card-body">
+          <div class="form-grid form-grid-4">
+            <div class="form-group"><label>Monthly Contribution (UGX)</label><input type="number" id="proj-monthly" placeholder="e.g. 10000" oninput="calcProjection()"></div>
+            <div class="form-group"><label>Annual Rate (%)</label><input type="number" id="proj-rate" placeholder="e.g. 5" step="0.1" oninput="calcProjection()"></div>
+            <div class="form-group"><label>Period (Months)</label><input type="number" id="proj-period" placeholder="e.g. 24" oninput="calcProjection()"></div>
+            <div class="form-group"><label>Opening Balance (UGX)</label><input type="number" id="proj-opening" placeholder="e.g. 0" oninput="calcProjection()"></div>
+          </div>
+          <div id="proj-result" style="margin-top:16px;" hidden>
+            <div class="schedule-summary">
+              <div class="sum-box"><div class="sum-val" id="proj-total-contrib"></div><div class="sum-lbl">Total Contributions</div></div>
+              <div class="sum-box"><div class="sum-val" id="proj-total-interest"></div><div class="sum-lbl">Total Interest Earned</div></div>
+              <div class="sum-box"><div class="sum-val" id="proj-final-balance"></div><div class="sum-lbl">Final Balance</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MONTHLY REPORT ===== -->
+  <div class="page" id="page-monthly-report">
+    <div class="card">
+      <div class="card-header">
+        <h3>Monthly Report Generator</h3>
+        <div style="display:flex;gap:10px;">
+          <select id="report-month">
+            <option value="0">January</option><option value="1">February</option><option value="2">March</option>
+            <option value="3">April</option><option value="4">May</option><option value="5">June</option>
+            <option value="6">July</option><option value="7">August</option><option value="8">September</option>
+            <option value="9">October</option><option value="10">November</option><option value="11">December</option>
+          </select>
+          <input type="number" id="report-year" placeholder="Year" style="width:90px;">
+          <button class="btn btn-gold" onclick="generateReport()">Generate</button>
+          <button class="btn btn-outline btn-sm" onclick="window.print()">🖨️ Print</button>
+        </div>
+      </div>
+      <div class="card-body" id="monthly-report-body">
+        <div class="empty-state"><div class="empty-icon">📄</div><p>Select a month and year, then click Generate</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== CHART OF ACCOUNTS ===== -->
+  <div class="page" id="page-chart-accounts">
+    <div class="card">
+      <div class="card-header">
+        <h3>Chart of Accounts</h3>
+        <button class="btn btn-primary" onclick="openModal('modal-coa')">+ Add Account</button>
+      </div>
+      <div class="card-body">
+        <div class="table-wrapper">
+          <table id="coa-table">
+            <thead><tr><th>Code</th><th>Account Name</th><th>Type</th><th>Description</th><th>Balance (UGX)</th><th>Actions</th></tr></thead>
+            <tbody id="coa-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== MEMBER PORTAL ===== -->
+  <div class="page" id="page-member-portal">
+    <div class="card">
+      <div class="card-header"><h3>Member Self-Service Portal</h3></div>
+      <div class="card-body">
+        <div id="portal-login">
+          <div class="alert alert-info">🔑 A member can enter their Member ID and registered phone number here to view their own savings, share capital, and loan status — without seeing other members' records. Best used on this device at the SACCO office, or on the officer's phone when visiting members.</div>
+          <div class="form-grid form-grid-2" style="margin-top:16px;max-width:520px;">
+            <div class="form-group"><label>Member ID</label><input type="text" id="portal-member-id" placeholder="e.g. GH-001"></div>
+            <div class="form-group"><label>Registered Phone Number</label><input type="text" id="portal-phone" placeholder="e.g. 0772000000"></div>
+          </div>
+          <button class="btn btn-gold" onclick="portalLogin()" style="margin-top:6px;">View My Account</button>
+          <div id="portal-error" style="color:var(--danger);margin-top:10px;font-size:12.5px;"></div>
+        </div>
+        <div id="portal-content" style="display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px;">
+            <h3 id="portal-member-name" style="font-size:16px;color:var(--navy);"></h3>
+            <button class="btn btn-outline btn-sm" onclick="portalLogout()">Log Out</button>
+          </div>
+          <div class="kpi-grid" id="portal-kpis"></div>
+          <h4 style="margin:20px 0 10px;font-size:13px;color:var(--navy);">My Savings Transactions</h4>
+          <div class="table-wrapper"><table><thead><tr><th>Date</th><th>Type</th><th>Amount (UGX)</th><th>Balance (UGX)</th></tr></thead><tbody id="portal-savings-tbody"></tbody></table></div>
+          <h4 style="margin:20px 0 10px;font-size:13px;color:var(--navy);">My Loans</h4>
+          <div class="table-wrapper"><table><thead><tr><th>Loan ID</th><th>Amount (UGX)</th><th>Outstanding (UGX)</th><th>Status</th></tr></thead><tbody id="portal-loans-tbody"></tbody></table></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== HOW TO USE ===== -->
+  <div class="page" id="page-how-to-use">
+    <div class="card">
+      <div class="card-header"><h3>How to Use — GOOD HOPE SACCO Management System</h3></div>
+      <div class="card-body how-section">
+        <div class="alert alert-success">☁️ <strong>Cloud Storage.</strong> Once Firebase is configured (see the setup comment at the top of this file), the system requires a staff login and every device — phone, PC, tablet, any browser — shares the same live data in real time. Until then, it works with Claude cloud storage or on-device storage only.</div>
+        <h4>🚀 Getting Started</h4>
+        <ol>
+          <li>Start by registering your members in the <strong>Members</strong> module. Assign each a unique Member ID (e.g. GH-001).</li>
+          <li>Record initial share capital and entrance fees per member.</li>
+          <li>Use <strong>Savings</strong> to record monthly deposits and withdrawals per member.</li>
+          <li>When a member applies for a loan, go to <strong>Loan Register</strong> and create a loan record.</li>
+          <li>Use <strong>Loan Schedule</strong> to generate an amortisation table for the loan.</li>
+          <li>Record each payment in <strong>Loan Repayment</strong> as members pay.</li>
+          <li>Use <strong>Cash Book</strong> to record all cash in/out of the SACCO account.</li>
+          <li>At month-end, generate a <strong>Monthly Report</strong> for management review.</li>
+        </ol>
+        <h4>💡 Key Module Guide</h4>
+        <ul>
+          <li><strong>Dashboard</strong> — Live overview of all KPIs. Refreshes every time you open it.</li>
+          <li><strong>Members</strong> — Full register with status (Active/Inactive), next of kin, NIN.</li>
+          <li><strong>Savings</strong> — Track deposits and withdrawals with running balance per member.</li>
+          <li><strong>Fixed Deposits</strong> — Term deposits with automatic maturity date calculation.</li>
+          <li><strong>ATM Withdrawal</strong> — Fast counter/self-service withdrawal: checks balance and daily limit, auto-logs to Savings and Cash Book, and prints or SMSs a receipt.</li>
+          <li><strong>Group Savings</strong> — For group-based savings pools or welfare groups.</li>
+          <li><strong>Loan Register</strong> — Application to disbursement tracking per loan.</li>
+          <li><strong>Loan Repayment</strong> — Record each repayment; system splits principal vs interest.</li>
+          <li><strong>Loan Schedule</strong> — Amortisation calculator. Enter loan details and it generates the full repayment table.</li>
+          <li><strong>Overdue Tracker</strong> — Auto-detects loans past their expected repayment date.</li>
+          <li><strong>Cash Book</strong> — Master cash ledger with running balance. Set opening balance at top.</li>
+          <li><strong>Interest Calculator</strong> — Standalone calculator for simple, compound, and savings projections.</li>
+          <li><strong>Monthly Report</strong> — Summarised financial report by month/year.</li>
+          <li><strong>Chart of Accounts</strong> — Standard SACCO accounts for your bookkeeping structure.</li>
+        </ul>
+        <h4>📱 SMS Alerts</h4>
+        <ul>
+          <li>Wherever you see a 📱 button (Savings, Loan Repayment, Overdue Tracker), tapping it opens your phone's own SMS app with a ready-written message and the member's number already filled in.</li>
+          <li>This uses your phone's normal SIM and SMS balance — there is no third-party gateway, so no extra subscription or API cost.</li>
+          <li>Nothing sends automatically — you still tap "Send" in the SMS app, so you can review or edit the message first.</li>
+          <li>Make sure each member's phone number is entered correctly in the Members module, or the SMS button won't have a number to send to.</li>
+        </ul>
+        <h4>🔑 Member Self-Service Portal</h4>
+        <ul>
+          <li>A member can enter their Member ID and registered phone number in the <strong>Member Portal</strong> page to view their own savings, share capital, and loan status only.</li>
+          <li>This works on this device (or any device where this system's cloud storage is logged in) — it is a same-device lookup, not a separate remote login for each member.</li>
+          <li>For members to check their balance independently from their own phones without visiting the office, a separate hosted system with individual member accounts would be needed.</li>
+        </ul>
+        <h4>⚠️ Important Notes</h4>
+        <ul>
+          <li>Data is saved to cloud storage automatically. Your records are safe even if you close the browser.</li>
+          <li>To back up: use the Monthly Report and print to PDF for a paper record.</li>
+          <li>Currency: all amounts are in Uganda Shillings (UGX).</li>
+          <li>You can access the system from any device — data is shared via cloud storage.</li>
+        </ul>
+        <h4>📞 Contact</h4>
+        <p style="font-size:12.5px;">GOOD HOPE SACCO Ltd &mdash; Moyo District, Uganda</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODALS ===== -->
+
+<!-- Add Member Modal -->
+<div class="modal-overlay" id="modal-reset">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-header"><h3 style="color:var(--danger);">⚠️ Reset All Data</h3><button class="modal-close" onclick="closeModal('modal-reset')">×</button></div>
+    <div class="modal-body">
+      <div style="background:#FEF2F2;border:1px solid #FCA5A5;border-radius:8px;padding:10px 12px;font-size:13px;color:#991B1B;margin-bottom:14px;">
+        This permanently deletes <strong>all</strong> members, savings, fixed deposits, loans, repayments, and cash book entries for every device connected to this app. This cannot be undone. Export a backup first if you're not sure.
+      </div>
+      <div class="form-group">
+        <label>Type <strong>RESET</strong> to confirm</label>
+        <input type="text" id="reset-confirm-text" placeholder="RESET" style="width:100%;">
+      </div>
+      <div class="form-group" style="margin-top:10px;">
+        <label>Admin PIN</label>
+        <input type="password" id="reset-pin-input" placeholder="Enter PIN" style="width:100%;">
+      </div>
+      <div id="reset-error-msg" style="color:var(--danger);font-size:12px;margin-top:8px;"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-reset')">Cancel</button>
+      <button class="btn btn-danger" onclick="confirmResetAllData()">Delete Everything</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-share">
+  <div class="modal" style="max-width:340px;text-align:center;">
+    <div class="modal-header"><h3>Share Good Hope SACCO</h3><button class="modal-close" onclick="closeModal('modal-share')">×</button></div>
+    <div class="modal-body" style="display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:6px;">
+      <div id="share-qr-box" style="background:white;padding:14px;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,0.15);"></div>
+      <div style="font-size:12px;color:var(--gray-500,#6B7C93);">Scan with a phone camera to open this app</div>
+      <div style="width:100%;display:flex;gap:8px;">
+        <input id="share-url-input" readonly style="flex:1;font-size:12px;padding:8px;border:1px solid #ccc;border-radius:6px;color:#333;" />
+        <button class="btn btn-gold" style="white-space:nowrap;" onclick="copyShareLink()">Copy</button>
+      </div>
+      <div id="share-copy-msg" style="font-size:11px;color:var(--success,#2e7d32);height:14px;"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-member">
+  <div class="modal">
+    <div class="modal-header"><h3 id="modal-member-title">Add New Member</h3><button class="modal-close" onclick="closeModal('modal-member')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="member-edit-id">
+      <div class="form-grid form-grid-2">
+        <div class="form-group"><label>Member ID *</label><input type="text" id="m-member-id" placeholder="e.g. GH-001"></div>
+        <div class="form-group"><label>Full Name *</label><input type="text" id="m-name"></div>
+        <div class="form-group"><label>NIN / National ID</label><input type="text" id="m-nin"></div>
+        <div class="form-group"><label>Phone Number</label><input type="text" id="m-phone"></div>
+        <div class="form-group"><label>Address / Village</label><input type="text" id="m-address"></div>
+        <div class="form-group"><label>Date Joined</label><input type="date" id="m-date-joined"></div>
+        <div class="form-group"><label>Share Capital (UGX)</label><input type="number" id="m-share-capital" placeholder="50000"></div>
+        <div class="form-group"><label>Entrance Fee (UGX)</label><input type="number" id="m-entrance-fee" placeholder="20000"></div>
+        <div class="form-group"><label>Status</label>
+          <select id="m-status"><option value="Active">Active</option><option value="Inactive">Inactive</option></select>
+        </div>
+        <div class="form-group"><label>Email</label><input type="email" id="m-email"></div>
+        <div class="form-group"><label>Next of Kin</label><input type="text" id="m-nok"></div>
+        <div class="form-group"><label>NOK Phone</label><input type="text" id="m-nok-phone"></div>
+      </div>
+      <div class="form-group" style="margin-top:12px;"><label>Notes</label><textarea id="m-notes" rows="2"></textarea></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-member')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveMember()">Save Member</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Saving Modal -->
+<div class="modal-overlay" id="modal-saving">
+  <div class="modal">
+    <div class="modal-header"><h3>Add Savings Transaction</h3><button class="modal-close" onclick="closeModal('modal-saving')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="saving-edit-id">
+      <div class="form-grid form-grid-2">
+        <div class="form-group"><label>Member ID *</label>
+          <select id="s-member-id" onchange="autoFillMemberName('s-member-id','s-member-name')"><option value="">-- Select Member --</option></select>
+        </div>
+        <div class="form-group"><label>Member Name</label><input type="text" id="s-member-name" readonly></div>
+        <div class="form-group"><label>Transaction Date *</label><input type="date" id="s-date"></div>
+        <div class="form-group"><label>Transaction Type</label>
+          <select id="s-type"><option value="Deposit">Deposit</option><option value="Withdrawal">Withdrawal</option></select>
+        </div>
+        <div class="form-group"><label>Amount (UGX) *</label><input type="number" id="s-amount"></div>
+        <div class="form-group"><label>Interest Rate (%)</label><input type="number" id="s-interest-rate" step="0.1"></div>
+        <div class="form-group"><label>Interest Earned (UGX)</label><input type="number" id="s-interest-earned"></div>
+        <div class="form-group"><label>Notes</label><input type="text" id="s-notes"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-saving')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveSaving()">Save Transaction</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Fixed Deposit Modal -->
+<div class="modal-overlay" id="modal-fixed-deposit">
+  <div class="modal">
+    <div class="modal-header"><h3>Add Fixed Deposit</h3><button class="modal-close" onclick="closeModal('modal-fixed-deposit')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="fd-edit-id">
+      <div class="form-grid form-grid-2">
+        <div class="form-group"><label>Member ID *</label>
+          <select id="fd-member-id" onchange="autoFillMemberName('fd-member-id','fd-member-name');calcFDMaturity()"><option value="">-- Select Member --</option></select>
+        </div>
+        <div class="form-group"><label>Member Name</label><input type="text" id="fd-member-name" readonly></div>
+        <div class="form-group"><label>Deposit Date *</label><input type="date" id="fd-deposit-date" oninput="calcFDMaturity()"></div>
+        <div class="form-group"><label>Principal (UGX) *</label><input type="number" id="fd-principal" oninput="calcFDMaturity()"></div>
+        <div class="form-group"><label>Term (Months) *</label><input type="number" id="fd-term" oninput="calcFDMaturity()"></div>
+        <div class="form-group"><label>Interest Rate (% p.a.) *</label><input type="number" id="fd-rate" step="0.1" oninput="calcFDMaturity()"></div>
+        <div class="form-group"><label>Maturity Date (auto)</label><input type="text" id="fd-maturity-date" readonly></div>
+        <div class="form-group"><label>Maturity Amount (auto)</label><input type="text" id="fd-maturity-amount" readonly></div>
+        <div class="form-group"><label>Status</label>
+          <select id="fd-status"><option value="Active">Active</option><option value="Matured">Matured</option><option value="Withdrawn">Withdrawn</option></select>
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-fixed-deposit')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveFixedDeposit()">Save Fixed Deposit</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Group Saving Modal -->
+<div class="modal-overlay" id="modal-group-saving">
+  <div class="modal">
+    <div class="modal-header"><h3>Add Group Savings Entry</h3><button class="modal-close" onclick="closeModal('modal-group-saving')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="gs-edit-id">
+      <div class="form-grid form-grid-2">
+        <div class="form-group"><label>Group Name *</label><input type="text" id="gs-group" placeholder="e.g. Women Welfare Group"></div>
+        <div class="form-group"><label>Member Name *</label><input type="text" id="gs-member"></div>
+        <div class="form-group"><label>Date *</label><input type="date" id="gs-date"></div>
+        <div class="form-group"><label>Type</label>
+          <select id="gs-type"><option value="Deposit">Deposit</option><option value="Withdrawal">Withdrawal</option></select>
+        </div>
+        <div class="form-group"><label>Amount (UGX) *</label><input type="number" id="gs-amount"></div>
+        <div class="form-group"><label>Notes</label><input type="text" id="gs-notes"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-group-saving')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveGroupSaving()">Save Entry</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Loan Modal -->
+<div class="modal-overlay" id="modal-loan">
+  <div class="modal" style="max-width:720px;">
+    <div class="modal-header"><h3 id="modal-loan-title">New Loan Application</h3><button class="modal-close" onclick="closeModal('modal-loan')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="loan-edit-id">
+      <div class="form-grid form-grid-2">
+        <div class="form-group"><label>Loan ID *</label><input type="text" id="l-loan-id" placeholder="e.g. LN-001"></div>
+        <div class="form-group"><label>Member ID *</label>
+          <select id="l-member-id" onchange="autoFillMemberName('l-member-id','l-member-name')"><option value="">-- Select Member --</option></select>
+        </div>
+        <div class="form-group"><label>Member Name</label><input type="text" id="l-member-name" readonly></div>
+        <div class="form-group"><label>Application Date *</label><input type="date" id="l-app-date"></div>
+        <div class="form-group"><label>Loan Amount (UGX) *</label><input type="number" id="l-amount" oninput="calcLoanInstalment()"></div>
+        <div class="form-group"><label>Purpose</label><input type="text" id="l-purpose"></div>
+        <div class="form-group"><label>Interest Rate (% p.a.) *</label><input type="number" id="l-rate" step="0.1" oninput="calcLoanInstalment()"></div>
+        <div class="form-group"><label>Term (Months) *</label><input type="number" id="l-term" oninput="calcLoanInstalment()"></div>
+        <div class="form-group"><label>Monthly Instalment (auto)</label><input type="text" id="l-instalment" readonly></div>
+        <div class="form-group"><label>Total Repayable (auto)</label><input type="text" id="l-total-repayable" readonly></div>
+        <div class="form-group"><label>Disbursement Date</label><input type="date" id="l-disburse-date"></div>
+        <div class="form-group"><label>Status</label>
+          <select id="l-status"><option value="Pending">Pending Approval</option><option value="Active">Active</option><option value="Settled">Settled</option><option value="Overdue">Overdue</option></select>
+        </div>
+        <div class="form-group"><label>Guarantor 1</label><input type="text" id="l-guarantor1"></div>
+        <div class="form-group"><label>Guarantor 2</label><input type="text" id="l-guarantor2"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-loan')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveLoan()">Save Loan</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Repayment Modal -->
+<div class="modal-overlay" id="modal-repayment">
+  <div class="modal">
+    <div class="modal-header"><h3>Record Loan Repayment</h3><button class="modal-close" onclick="closeModal('modal-repayment')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="rep-edit-id">
+      <div class="form-grid form-grid-2">
+        <div class="form-group"><label>Loan ID *</label>
+          <select id="r-loan-id" onchange="autoFillLoanRepayment()"><option value="">-- Select Loan --</option></select>
+        </div>
+        <div class="form-group"><label>Member Name</label><input type="text" id="r-member-name" readonly></div>
+        <div class="form-group"><label>Payment Date *</label><input type="date" id="r-date"></div>
+        <div class="form-group"><label>Amount Paid (UGX) *</label><input type="number" id="r-amount" oninput="splitRepayment()"></div>
+        <div class="form-group"><label>Balance Before (UGX)</label><input type="number" id="r-balance-before" readonly></div>
+        <div class="form-group"><label>Outstanding Rate (%)</label><input type="number" id="r-rate" step="0.1" oninput="splitRepayment()"></div>
+        <div class="form-group"><label>Interest Paid (auto)</label><input type="number" id="r-interest" readonly></div>
+        <div class="form-group"><label>Principal Paid (auto)</label><input type="number" id="r-principal" readonly></div>
+        <div class="form-group"><label>Balance After (auto)</label><input type="number" id="r-balance-after" readonly></div>
+        <div class="form-group"><label>Payment Mode</label>
+          <select id="r-mode"><option>Cash</option><option>Mobile Money</option><option>Bank Transfer</option><option>Cheque</option></select>
+        </div>
+        <div class="form-group"><label>Notes</label><input type="text" id="r-notes"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-repayment')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveRepayment()">Save Repayment</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add Cash Book Entry Modal -->
+<div class="modal-overlay" id="modal-cashbook">
+  <div class="modal">
+    <div class="modal-header"><h3>Add Cash Book Entry</h3><button class="modal-close" onclick="closeModal('modal-cashbook')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="cb-edit-id">
+      <div class="form-grid form-grid-2">
+        <div class="form-group"><label>Date *</label><input type="date" id="cb-date"></div>
+        <div class="form-group"><label>Description *</label><input type="text" id="cb-description"></div>
+        <div class="form-group"><label>Income (UGX)</label><input type="number" id="cb-income" placeholder="0"></div>
+        <div class="form-group"><label>Expenditure (UGX)</label><input type="number" id="cb-expenditure" placeholder="0"></div>
+        <div class="form-group"><label>Category</label>
+          <select id="cb-category">
+            <option>Loan Disbursement</option><option>Loan Repayment</option>
+            <option>Savings Deposit</option><option>Savings Withdrawal</option>
+            <option>Fixed Deposit</option><option>Administrative</option>
+            <option>Interest Income</option><option>Other</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Reference</label><input type="text" id="cb-reference"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-cashbook')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCashbookEntry()">Save Entry</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add COA Modal -->
+<div class="modal-overlay" id="modal-coa">
+  <div class="modal">
+    <div class="modal-header"><h3>Add Account</h3><button class="modal-close" onclick="closeModal('modal-coa')">×</button></div>
+    <div class="modal-body">
+      <input type="hidden" id="coa-edit-id">
+      <div class="form-grid form-grid-2">
+        <div class="form-group"><label>Account Code *</label><input type="text" id="coa-code" placeholder="e.g. 1001"></div>
+        <div class="form-group"><label>Account Name *</label><input type="text" id="coa-name"></div>
+        <div class="form-group"><label>Account Type *</label>
+          <select id="coa-type">
+            <option>Asset</option><option>Liability</option><option>Equity</option>
+            <option>Income</option><option>Expense</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Balance (UGX)</label><input type="number" id="coa-balance"></div>
+        <div class="form-group" style="grid-column:span 2;"><label>Description</label><input type="text" id="coa-desc"></div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-outline" onclick="closeModal('modal-coa')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCOA()">Save Account</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================== ADMIN RESET PIN =====================
+// Simple PIN gate to prevent accidental data wipes from the "Reset Data" menu item.
+// This is NOT strong security (anyone who views this file's source can see it) —
+// it only protects against accidental taps. Change it to something only you know.
+const RESET_PIN = "2026";
+
+// ===================== FIREBASE CONFIG =====================
+// Replace the placeholder values below with the config from your own Firebase project
+// (see the setup comment near the top of this file for step-by-step instructions).
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY_HERE",
+  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT_ID.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+const _firebaseConfigured = firebaseConfig.apiKey !== "YOUR_API_KEY_HERE";
+let _fbAuth = null, _fbDb = null;
+if (_firebaseConfigured && typeof firebase !== 'undefined') {
+  firebase.initializeApp(firebaseConfig);
+  _fbAuth = firebase.auth();
+  _fbDb = firebase.firestore();
+}
+
+function staffLogin() {
+  const email = document.getElementById('auth-email').value.trim();
+  const pass = document.getElementById('auth-password').value;
+  const err = document.getElementById('auth-error');
+  err.textContent = '';
+  if (!email || !pass) { err.textContent = 'Enter both email and password.'; return; }
+  _fbAuth.signInWithEmailAndPassword(email, pass).catch(e => {
+    err.textContent = e.message.replace('Firebase: ', '');
+  });
+}
+function staffLogout() {
+  if (_fbAuth) _fbAuth.signOut();
+}
+
+// ===================== DATA LAYER =====================
+// Three storage backends, tried in this order:
+// 1. Firebase Firestore  — real online DB, shared by every device, once configured above.
+// 2. Claude cloud storage (window.storage) — when opened as a Claude Artifact.
+// 3. localStorage — plain single-device fallback so the file still works with zero setup.
+const _cache = {};
+const DB_KEYS = ['members','savings','fixedDeposits','groupSavings','loans','repayments','cashbook','coa','cashbook_meta','atm_meta'];
+const _hasCloudStorage = typeof window !== 'undefined' && typeof window.storage !== 'undefined';
+let _snapshotListeners = [];
+
+async function initDB() {
+  if (_firebaseConfigured && _fbDb) {
+    // Load every key once, then keep listening so changes from other devices appear live.
+    _snapshotListeners.forEach(unsub => unsub());
+    _snapshotListeners = [];
+    const loads = DB_KEYS.map(key => _fbDb.collection('sacco_data').doc(key).get()
+      .then(doc => { if (doc.exists) _cache[key] = JSON.parse(doc.data().value); })
+      .catch(()=>{}));
+    await Promise.all(loads);
+    DB_KEYS.forEach(key => {
+      const unsub = _fbDb.collection('sacco_data').doc(key).onSnapshot(doc => {
+        if (doc.exists) {
+          _cache[key] = JSON.parse(doc.data().value);
+          refreshCurrentPage();
+        }
+      });
+      _snapshotListeners.push(unsub);
+    });
+  } else if (_hasCloudStorage) {
+    try {
+      const result = await window.storage.get('sacco_bundle');
+      if (result && result.value) {
+        const bundle = JSON.parse(result.value);
+        Object.assign(_cache, bundle);
+      }
+    } catch(e) {}
+  } else {
+    for (const key of DB_KEYS) {
+      try {
+        const raw = localStorage.getItem('sacco_' + key);
+        if (raw) _cache[key] = JSON.parse(raw);
+      } catch(e) {}
+    }
+  }
+}
+
+function _persist(key, val) {
+  _cache[key] = val;
+  if (_firebaseConfigured && _fbDb) {
+    _fbDb.collection('sacco_data').doc(key).set({ value: JSON.stringify(val), updatedAt: new Date().toISOString() }).catch(()=>{});
+  } else if (_hasCloudStorage) {
+    window.storage.set('sacco_bundle', JSON.stringify(_cache)).catch(()=>{});
+  } else {
+    try { localStorage.setItem('sacco_' + key, JSON.stringify(val)); } catch(e) {}
+  }
+}
+
+const DB = {
+  get: key => { const v = _cache[key]; return Array.isArray(v) ? v : []; },
+  set: (key, val) => { _persist(key, val); },
+  getObj: (key, def={}) => _cache[key] !== undefined ? _cache[key] : def,
+  setObj: (key, val) => { _persist(key, val); }
+};
+
+// Re-renders whichever page is currently on screen — used when data changes
+// arrive live from another device via Firestore, so nobody has to reload.
+function refreshCurrentPage() {
+  const activeNav = document.querySelector('.nav-item.active');
+  if (!activeNav) return;
+  const match = activeNav.getAttribute('onclick').match(/showPage\('([a-z-]+)'\)/);
+  if (match && pageRenders[match[1]]) pageRenders[match[1]]();
+}
+
+// ===================== UTILS =====================
+const fmt = n => {
+  if(n===null||n===undefined||n==='') return '—';
+  return 'UGX ' + Number(n).toLocaleString('en-UG',{minimumFractionDigits:0,maximumFractionDigits:0});
+};
+const fmtNum = n => Number(n||0).toLocaleString();
+const today = () => new Date().toISOString().split('T')[0];
+const uid = () => Date.now().toString(36) + Math.random().toString(36).substr(2,5);
+const monthName = m => ['January','February','March','April','May','June','July','August','September','October','November','December'][m];
+
+// ===================== MOBILE SIDEBAR =====================
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebar-overlay');
+  const isOpen = sidebar.classList.contains('open');
+  if(isOpen) { sidebar.classList.remove('open'); overlay.style.display='none'; }
+  else { sidebar.classList.add('open'); overlay.style.display='block'; }
+}
+function closeSidebar() {
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('sidebar-overlay').style.display='none';
+}
+
+// ===================== NAVIGATION =====================
+const pageTitles = {
+  'dashboard':'Dashboard','members':'Member Register','savings':'Savings Register',
+  'fixed-deposits':'Fixed Deposit Register','atm-withdrawal':'ATM Withdrawal','group-savings':'Group Savings','loans':'Loan Register',
+  'repayments':'Loan Repayment','schedule':'Loan Schedule Calculator','overdue':'Overdue Tracker',
+  'cashbook':'Cash Book','interest-calc':'Interest Calculator','monthly-report':'Monthly Report',
+  'chart-accounts':'Chart of Accounts','how-to-use':'How to Use','member-portal':'Member Self-Service Portal'
+};
+
+const pageRenders = {
+  'dashboard': renderDashboard,
+  'members': renderMembers,
+  'savings': renderSavings,
+  'fixed-deposits': renderFixedDeposits,
+  'atm-withdrawal': renderATMPage,
+  'group-savings': renderGroupSavings,
+  'loans': renderLoans,
+  'repayments': renderRepayments,
+  'cashbook': renderCashBook,
+  'overdue': refreshOverdue,
+  'chart-accounts': renderCOA,
+  'member-portal': portalReset
+};
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  document.querySelector(`[onclick="showPage('${id}')"]`).classList.add('active');
+  document.getElementById('page-title').textContent = pageTitles[id]||id;
+  closeSidebar(); // close on mobile after selection
+  if(pageRenders[id]) pageRenders[id]();
+}
+
+// ===================== MODAL =====================
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+// ============================================================
+// SHARE / QR CODE — lets anyone scan a phone camera to open
+// this app at whatever address it is currently hosted on.
+// ============================================================
+function openShareModal() {
+  var shareUrl = window.location.origin + window.location.pathname;
+  var input = document.getElementById('share-url-input');
+  if (input) input.value = shareUrl;
+
+  var box = document.getElementById('share-qr-box');
+  if (box) {
+    box.innerHTML = ''; // clear any previous QR before redrawing
+    if (window.QRCode) {
+      new QRCode(box, {
+        text: shareUrl,
+        width: 200,
+        height: 200,
+        colorDark: '#0D1B2A',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    } else {
+      box.innerHTML = '<div style="font-size:12px;color:#999;padding:40px 10px;">QR library failed to load — check your internet connection.</div>';
+    }
+  }
+  document.getElementById('share-copy-msg').textContent = '';
+  openModal('modal-share');
+}
+
+function copyShareLink() {
+  var input = document.getElementById('share-url-input');
+  input.select();
+  input.setSelectionRange(0, 99999);
+  navigator.clipboard.writeText(input.value).then(function(){
+    document.getElementById('share-copy-msg').textContent = 'Link copied!';
+  }).catch(function(){
+    document.execCommand('copy');
+    document.getElementById('share-copy-msg').textContent = 'Link copied!';
+  });
+}
+
+// ============================================================
+// RESET DATA — wipes all transactional records so the SACCO
+// can start recording afresh. Gated behind a typed confirmation
+// + PIN so it can't be triggered by an accidental tap.
+// ============================================================
+function openResetModal() {
+  document.getElementById('reset-confirm-text').value = '';
+  document.getElementById('reset-pin-input').value = '';
+  document.getElementById('reset-error-msg').textContent = '';
+  openModal('modal-reset');
+}
+
+function confirmResetAllData() {
+  var typed = document.getElementById('reset-confirm-text').value.trim();
+  var pin = document.getElementById('reset-pin-input').value.trim();
+  var errorEl = document.getElementById('reset-error-msg');
+
+  if (typed !== 'RESET') {
+    errorEl.textContent = 'Please type RESET exactly to confirm.';
+    return;
+  }
+  if (pin !== RESET_PIN) {
+    errorEl.textContent = 'Incorrect PIN.';
+    return;
+  }
+
+  // Wipe every data key back to an empty list. Chart of Accounts will
+  // auto-repopulate with sensible defaults the next time it's opened.
+  DB_KEYS.forEach(function(key) {
+    if (key === 'cashbook_meta') {
+      DB.setObj('cashbook_meta', { opening: 0 });
+    } else {
+      DB.set(key, []);
+    }
+  });
+
+  closeModal('modal-reset');
+  refreshCurrentPage();
+  showPage('dashboard');
+  alert('All data has been reset. You can start recording afresh.');
+}
+document.querySelectorAll('.modal-overlay').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('open');}));
+
+// ===================== MEMBER SELECT HELPER =====================
+function populateMemberSelects() {
+  const members = DB.get('members');
+  const selects = ['s-member-id','fd-member-id','l-member-id','atm-member-id'];
+  selects.forEach(sid=>{
+    const el = document.getElementById(sid);
+    if(!el) return;
+    const val = el.value;
+    el.innerHTML = '<option value="">-- Select Member --</option>' + members.filter(m=>m.status==='Active').map(m=>`<option value="${m.memberId}">${m.memberId} — ${m.name}</option>`).join('');
+    if(val) el.value = val;
+  });
+}
+function populateLoanSelects() {
+  const loans = DB.get('loans').filter(l=>l.status==='Active');
+  const el = document.getElementById('r-loan-id');
+  if(!el) return;
+  el.innerHTML = '<option value="">-- Select Loan --</option>' + loans.map(l=>`<option value="${l.loanId}">${l.loanId} — ${l.memberName}</option>`).join('');
+}
+function autoFillMemberName(selectId, nameId) {
+  const sel = document.getElementById(selectId).value;
+  const members = DB.get('members');
+  const m = members.find(m=>m.memberId===sel);
+  document.getElementById(nameId).value = m ? m.name : '';
+}
+function autoFillLoanRepayment() {
+  const loanId = document.getElementById('r-loan-id').value;
+  const loans = DB.get('loans');
+  const loan = loans.find(l=>l.loanId===loanId);
+  if(loan) {
+    document.getElementById('r-member-name').value = loan.memberName;
+    document.getElementById('r-balance-before').value = loan.outstanding||loan.totalRepayable||0;
+    document.getElementById('r-rate').value = loan.rate||0;
+  }
+}
+function splitRepayment() {
+  const amount = parseFloat(document.getElementById('r-amount').value)||0;
+  const balance = parseFloat(document.getElementById('r-balance-before').value)||0;
+  const rate = parseFloat(document.getElementById('r-rate').value)||0;
+  const interest = Math.round(balance * (rate/100/12));
+  const principal = Math.max(0, amount - interest);
+  const after = Math.max(0, balance - principal);
+  document.getElementById('r-interest').value = interest;
+  document.getElementById('r-principal').value = principal;
+  document.getElementById('r-balance-after').value = after;
+}
+
+// ===================== MEMBERS =====================
+function saveMember() {
+  const id = document.getElementById('member-edit-id').value;
+  const members = DB.get('members');
+  const rec = {
+    id: id || uid(),
+    memberId: document.getElementById('m-member-id').value.trim(),
+    name: document.getElementById('m-name').value.trim(),
+    nin: document.getElementById('m-nin').value.trim(),
+    phone: document.getElementById('m-phone').value.trim(),
+    address: document.getElementById('m-address').value.trim(),
+    dateJoined: document.getElementById('m-date-joined').value,
+    shareCapital: parseFloat(document.getElementById('m-share-capital').value)||0,
+    entranceFee: parseFloat(document.getElementById('m-entrance-fee').value)||0,
+    status: document.getElementById('m-status').value,
+    email: document.getElementById('m-email').value.trim(),
+    nok: document.getElementById('m-nok').value.trim(),
+    nokPhone: document.getElementById('m-nok-phone').value.trim(),
+    notes: document.getElementById('m-notes').value.trim()
+  };
+  if(!rec.memberId||!rec.name){alert('Member ID and Name are required.');return;}
+  if(id) { const i=members.findIndex(m=>m.id===id); members[i]=rec; }
+  else members.push(rec);
+  DB.set('members', members);
+  populateMemberSelects();
+  closeModal('modal-member');
+  clearMemberForm();
+  renderMembers();
+}
+function clearMemberForm() {
+  ['member-edit-id','m-member-id','m-name','m-nin','m-phone','m-address','m-date-joined','m-share-capital','m-entrance-fee','m-email','m-nok','m-nok-phone','m-notes'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  document.getElementById('m-status').value='Active';
+  document.getElementById('modal-member-title').textContent='Add New Member';
+}
+function editMember(id) {
+  const m = DB.get('members').find(m=>m.id===id);
+  if(!m) return;
+  document.getElementById('member-edit-id').value=m.id;
+  document.getElementById('m-member-id').value=m.memberId;
+  document.getElementById('m-name').value=m.name;
+  document.getElementById('m-nin').value=m.nin||'';
+  document.getElementById('m-phone').value=m.phone||'';
+  document.getElementById('m-address').value=m.address||'';
+  document.getElementById('m-date-joined').value=m.dateJoined||'';
+  document.getElementById('m-share-capital').value=m.shareCapital||'';
+  document.getElementById('m-entrance-fee').value=m.entranceFee||'';
+  document.getElementById('m-status').value=m.status||'Active';
+  document.getElementById('m-email').value=m.email||'';
+  document.getElementById('m-nok').value=m.nok||'';
+  document.getElementById('m-nok-phone').value=m.nokPhone||'';
+  document.getElementById('m-notes').value=m.notes||'';
+  document.getElementById('modal-member-title').textContent='Edit Member';
+  openModal('modal-member');
+}
+function deleteMember(id) {
+  if(!confirm('Delete this member? This cannot be undone.')) return;
+  DB.set('members', DB.get('members').filter(m=>m.id!==id));
+  renderMembers();
+}
+function renderMembers() {
+  populateMemberSelects();
+  const search = (document.getElementById('member-search').value||'').toLowerCase();
+  const statusFilter = document.getElementById('member-filter-status').value;
+  let members = DB.get('members').filter(m=>{
+    const matchSearch = !search || m.name.toLowerCase().includes(search)||m.memberId.toLowerCase().includes(search)||(m.phone||'').includes(search);
+    const matchStatus = !statusFilter || m.status===statusFilter;
+    return matchSearch && matchStatus;
+  });
+  const tbody = document.getElementById('members-tbody');
+  if(!members.length){tbody.innerHTML='<tr><td colspan="12"><div class="empty-state"><div class="empty-icon">👥</div><p>No members found. Click "+ Add Member" to begin.</p></div></td></tr>';document.getElementById('members-tfoot').innerHTML='';return;}
+  tbody.innerHTML = members.map((m,i)=>`<tr>
+    <td>${i+1}</td><td><strong>${m.memberId}</strong></td><td>${m.name}</td>
+    <td>${m.nin||'—'}</td><td>${m.phone||'—'}</td><td>${m.address||'—'}</td>
+    <td>${m.dateJoined||'—'}</td><td>${fmt(m.shareCapital)}</td><td>${fmt(m.entranceFee)}</td>
+    <td><span class="badge badge-${m.status==='Active'?'active':'inactive'}">${m.status}</span></td>
+    <td>${m.nok||'—'}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="editMember('${m.id}')">✏️</button> <button class="btn btn-danger btn-sm" onclick="deleteMember('${m.id}')">🗑️</button></td>
+  </tr>`).join('');
+  const totalSC = members.reduce((s,m)=>s+(m.shareCapital||0),0);
+  const totalEF = members.reduce((s,m)=>s+(m.entranceFee||0),0);
+  document.getElementById('members-tfoot').innerHTML=`<td colspan="7"><strong>TOTAL (${members.length} members)</strong></td><td><strong>${fmt(totalSC)}</strong></td><td><strong>${fmt(totalEF)}</strong></td><td colspan="3"></td>`;
+}
+
+// ===================== SAVINGS =====================
+function saveSaving() {
+  const id = document.getElementById('saving-edit-id').value;
+  const savings = DB.get('savings');
+  const rec = {
+    id: id||uid(),
+    memberId: document.getElementById('s-member-id').value,
+    memberName: document.getElementById('s-member-name').value,
+    date: document.getElementById('s-date').value,
+    type: document.getElementById('s-type').value,
+    amount: parseFloat(document.getElementById('s-amount').value)||0,
+    interestRate: parseFloat(document.getElementById('s-interest-rate').value)||0,
+    interestEarned: parseFloat(document.getElementById('s-interest-earned').value)||0,
+    notes: document.getElementById('s-notes').value
+  };
+  if(!rec.memberId||!rec.amount||!rec.date){alert('Member, Date and Amount are required.');return;}
+  if(id){const i=savings.findIndex(s=>s.id===id);savings[i]=rec;}else savings.push(rec);
+  DB.set('savings',savings);
+  closeModal('modal-saving');
+  ['saving-edit-id','s-date','s-amount','s-interest-rate','s-interest-earned','s-notes'].forEach(x=>document.getElementById(x).value='');
+  document.getElementById('s-member-id').value='';document.getElementById('s-member-name').value='';
+  renderSavings();
+}
+function deleteSaving(id){if(!confirm('Delete this entry?'))return;DB.set('savings',DB.get('savings').filter(s=>s.id!==id));renderSavings();}
+function renderSavings() {
+  const search=(document.getElementById('savings-search').value||'').toLowerCase();
+  const typeFilter=document.getElementById('savings-filter-type').value;
+  let savings=DB.get('savings').filter(s=>{
+    const ms=!search||s.memberName.toLowerCase().includes(search)||s.memberId.toLowerCase().includes(search);
+    const mt=!typeFilter||s.type===typeFilter;
+    return ms&&mt;
+  });
+  // Compute running balance per member
+  let running={};
+  const allSavings=DB.get('savings').sort((a,b)=>a.date.localeCompare(b.date));
+  allSavings.forEach(s=>{
+    if(!running[s.memberId]) running[s.memberId]=0;
+    running[s.memberId]+=(s.type==='Deposit'?s.amount:-s.amount);
+    s.runningBalance=running[s.memberId];
+  });
+  const tbody=document.getElementById('savings-tbody');
+  if(!savings.length){tbody.innerHTML='<tr><td colspan="11"><div class="empty-state"><div class="empty-icon">💰</div><p>No savings transactions. Click "+ Add Transaction".</p></div></td></tr>';document.getElementById('savings-tfoot').innerHTML='';return;}
+  tbody.innerHTML=savings.map((s,i)=>`<tr>
+    <td>${i+1}</td><td>${s.memberId}</td><td>${s.memberName}</td><td>${s.date}</td>
+    <td><span class="badge ${s.type==='Deposit'?'badge-active':'badge-inactive'}">${s.type}</span></td>
+    <td><strong>${fmt(s.amount)}</strong></td><td>${fmt(s.runningBalance||0)}</td>
+    <td>${s.interestRate||0}%</td><td>${fmt(s.interestEarned)}</td><td>${s.notes||'—'}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="smsSavingsAlert('${s.id}')" title="Send SMS alert">📱</button> <button class="btn btn-danger btn-sm" onclick="deleteSaving('${s.id}')">🗑️</button></td>
+  </tr>`).join('');
+  const totalDep=savings.filter(s=>s.type==='Deposit').reduce((a,s)=>a+s.amount,0);
+  const totalWith=savings.filter(s=>s.type==='Withdrawal').reduce((a,s)=>a+s.amount,0);
+  document.getElementById('savings-tfoot').innerHTML=`<td colspan="5"><strong>TOTALS</strong></td><td><strong>${fmt(totalDep-totalWith)}</strong></td><td colspan="5"></td>`;
+}
+
+// ===================== ATM WITHDRAWAL =====================
+let _atmLastReceipt = null;
+
+function getMemberSavingsBalance(memberId) {
+  const all = DB.get('savings').filter(s => s.memberId === memberId).sort((a,b)=>a.date.localeCompare(b.date));
+  let bal = 0;
+  all.forEach(s => { bal += (s.type === 'Deposit' ? s.amount : -s.amount); });
+  return bal;
+}
+
+function getMemberATMWithdrawnToday(memberId) {
+  const t = today();
+  return DB.get('savings')
+    .filter(s => s.memberId === memberId && s.type === 'Withdrawal' && s.channel === 'ATM' && s.date === t)
+    .reduce((sum,s) => sum + s.amount, 0);
+}
+
+function atmMemberChanged() {
+  autoFillMemberName('atm-member-id','atm-member-name');
+  const memberId = document.getElementById('atm-member-id').value;
+  const meta = DB.getObj('atm_meta', { dailyLimit: 2000000 });
+  document.getElementById('atm-daily-limit').value = meta.dailyLimit;
+  if (!memberId) {
+    document.getElementById('atm-balance-display').textContent = 'UGX 0';
+    document.getElementById('atm-today-display').textContent = 'UGX 0';
+    document.getElementById('atm-limit-remaining').textContent = 'Limit remaining: —';
+    return;
+  }
+  const balance = getMemberSavingsBalance(memberId);
+  const withdrawnToday = getMemberATMWithdrawnToday(memberId);
+  document.getElementById('atm-balance-display').textContent = fmt(balance);
+  document.getElementById('atm-today-display').textContent = fmt(withdrawnToday);
+  document.getElementById('atm-limit-remaining').textContent = 'Limit remaining: ' + fmt(Math.max(0, meta.dailyLimit - withdrawnToday));
+}
+
+function saveATMLimit() {
+  const limit = parseFloat(document.getElementById('atm-daily-limit').value) || 0;
+  DB.setObj('atm_meta', { dailyLimit: limit });
+  atmMemberChanged();
+}
+
+function processATMWithdrawal() {
+  const memberId = document.getElementById('atm-member-id').value;
+  const memberName = document.getElementById('atm-member-name').value;
+  const amount = parseFloat(document.getElementById('atm-amount').value) || 0;
+  const staff = document.getElementById('atm-staff').value.trim();
+  const notes = document.getElementById('atm-notes').value.trim();
+
+  if (!memberId) { alert('Please select a member.'); return; }
+  if (!amount || amount <= 0) { alert('Please enter a valid withdrawal amount.'); return; }
+  if (!staff) { alert('Please enter the name of the staff authorizing this withdrawal.'); return; }
+
+  const balance = getMemberSavingsBalance(memberId);
+  if (amount > balance) { alert(`Insufficient funds. Available balance is ${fmt(balance)}.`); return; }
+
+  const meta = DB.getObj('atm_meta', { dailyLimit: 2000000 });
+  const withdrawnToday = getMemberATMWithdrawnToday(memberId);
+  if (meta.dailyLimit && (withdrawnToday + amount) > meta.dailyLimit) {
+    alert(`This withdrawal exceeds the daily ATM limit. Already withdrawn today: ${fmt(withdrawnToday)}, limit: ${fmt(meta.dailyLimit)}.`);
+    return;
+  }
+
+  const reference = 'ATM' + new Date().toISOString().slice(0,10).replace(/-/g,'') + '-' + Math.random().toString(36).substr(2,4).toUpperCase();
+  const txnDate = today();
+  const balanceAfter = balance - amount;
+
+  const savings = DB.get('savings');
+  savings.push({
+    id: uid(), memberId, memberName, date: txnDate, type: 'Withdrawal',
+    amount, interestRate: 0, interestEarned: 0,
+    notes: (notes ? notes + ' — ' : '') + `ATM Withdrawal, authorized by ${staff}. Ref: ${reference}`,
+    channel: 'ATM', reference, runningBalance: balanceAfter
+  });
+  DB.set('savings', savings);
+
+  const cashbook = DB.get('cashbook');
+  cashbook.push({
+    id: uid(), date: txnDate,
+    description: `ATM Withdrawal — ${memberName} (${memberId})`,
+    income: 0, expenditure: amount,
+    category: 'Savings Withdrawal', reference
+  });
+  DB.set('cashbook', cashbook);
+
+  _atmLastReceipt = { memberId, memberName, amount, balanceAfter, staff, reference, date: txnDate };
+  renderATMReceipt(_atmLastReceipt);
+  document.getElementById('atm-form-card').style.display = 'none';
+  document.getElementById('atm-receipt-card').style.display = 'block';
+  renderATMTable();
+}
+
+function renderATMReceipt(r) {
+  document.getElementById('atm-receipt-body').innerHTML = `
+    <div style="max-width:380px;margin:0 auto;font-size:13px;">
+      <div style="text-align:center;margin-bottom:14px;">
+        <div style="font-weight:700;color:var(--navy);font-size:16px;">GOOD HOPE SACCO Ltd</div>
+        <div style="color:var(--gray-500);font-size:11px;">Withdrawal Receipt</div>
+      </div>
+      <table style="width:100%;border-collapse:collapse;">
+        <tr><td style="padding:5px 0;color:var(--gray-500);">Reference</td><td style="padding:5px 0;text-align:right;font-weight:600;">${r.reference}</td></tr>
+        <tr><td style="padding:5px 0;color:var(--gray-500);">Date</td><td style="padding:5px 0;text-align:right;">${r.date}</td></tr>
+        <tr><td style="padding:5px 0;color:var(--gray-500);">Member ID</td><td style="padding:5px 0;text-align:right;">${r.memberId}</td></tr>
+        <tr><td style="padding:5px 0;color:var(--gray-500);">Member Name</td><td style="padding:5px 0;text-align:right;">${r.memberName}</td></tr>
+        <tr><td style="padding:8px 0;color:var(--gray-500);border-top:1px solid var(--gray-200);">Amount Withdrawn</td><td style="padding:8px 0;text-align:right;font-weight:700;color:var(--danger);border-top:1px solid var(--gray-200);">${fmt(r.amount)}</td></tr>
+        <tr><td style="padding:5px 0;color:var(--gray-500);">Balance After</td><td style="padding:5px 0;text-align:right;font-weight:600;">${fmt(r.balanceAfter)}</td></tr>
+        <tr><td style="padding:5px 0;color:var(--gray-500);">Authorized By</td><td style="padding:5px 0;text-align:right;">${r.staff}</td></tr>
+      </table>
+      <div style="text-align:center;margin-top:16px;font-size:11px;color:var(--gray-500);">Thank you for banking with Good Hope SACCO.</div>
+    </div>`;
+}
+
+function smsATMReceipt() {
+  if (!_atmLastReceipt) return;
+  const r = _atmLastReceipt;
+  const member = DB.get('members').find(m => m.memberId === r.memberId);
+  const msg = `Dear ${r.memberName}, your withdrawal of UGX ${Math.round(r.amount).toLocaleString()} on ${r.date} was successful (Ref: ${r.reference}). New balance: UGX ${Math.round(r.balanceAfter).toLocaleString()}. - Good Hope SACCO`;
+  sendSMS(member ? member.phone : '', msg);
+}
+
+function resetATMForm() {
+  document.getElementById('atm-member-id').value = '';
+  document.getElementById('atm-member-name').value = '';
+  document.getElementById('atm-amount').value = '';
+  document.getElementById('atm-staff').value = '';
+  document.getElementById('atm-notes').value = '';
+  document.getElementById('atm-receipt-card').style.display = 'none';
+  document.getElementById('atm-form-card').style.display = 'block';
+  atmMemberChanged();
+}
+
+function renderATMTable() {
+  const rows = DB.get('savings')
+    .filter(s => s.type === 'Withdrawal' && s.channel === 'ATM')
+    .sort((a,b) => b.date.localeCompare(a.date))
+    .slice(0, 50);
+  const tbody = document.getElementById('atm-tbody');
+  if (!rows.length) { tbody.innerHTML = '<tr><td colspan="8"><div class="empty-state"><div class="empty-icon">🏧</div><p>No ATM withdrawals yet.</p></div></td></tr>'; return; }
+  tbody.innerHTML = rows.map((r,i) => {
+    const staffMatch = (r.notes||'').match(/authorized by (.+?)\./i);
+    return `<tr>
+      <td>${i+1}</td><td>${r.reference||'—'}</td><td>${r.memberId}</td><td>${r.memberName}</td>
+      <td>${r.date}</td><td><strong>${fmt(r.amount)}</strong></td><td>${fmt(r.runningBalance||0)}</td>
+      <td>${staffMatch ? staffMatch[1] : '—'}</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderATMPage() {
+  populateMemberSelects();
+  document.getElementById('atm-receipt-card').style.display = 'none';
+  document.getElementById('atm-form-card').style.display = 'block';
+  const meta = DB.getObj('atm_meta', { dailyLimit: 2000000 });
+  document.getElementById('atm-daily-limit').value = meta.dailyLimit;
+  atmMemberChanged();
+  renderATMTable();
+}
+
+// ===================== FIXED DEPOSITS =====================
+function calcFDMaturity() {
+  const p=parseFloat(document.getElementById('fd-principal').value)||0;
+  const r=parseFloat(document.getElementById('fd-rate').value)||0;
+  const t=parseInt(document.getElementById('fd-term').value)||0;
+  const d=document.getElementById('fd-deposit-date').value;
+  if(p&&r&&t&&d) {
+    const mat=new Date(d);mat.setMonth(mat.getMonth()+t);
+    document.getElementById('fd-maturity-date').value=mat.toISOString().split('T')[0];
+    const interest=p*(r/100)*(t/12);
+    document.getElementById('fd-maturity-amount').value=Math.round(p+interest).toLocaleString();
+  }
+}
+function saveFixedDeposit() {
+  const id=document.getElementById('fd-edit-id').value;
+  const fds=DB.get('fixedDeposits');
+  const p=parseFloat(document.getElementById('fd-principal').value)||0;
+  const r=parseFloat(document.getElementById('fd-rate').value)||0;
+  const t=parseInt(document.getElementById('fd-term').value)||0;
+  const rec={
+    id:id||uid(),
+    memberId:document.getElementById('fd-member-id').value,
+    memberName:document.getElementById('fd-member-name').value,
+    depositDate:document.getElementById('fd-deposit-date').value,
+    principal:p,term:t,rate:r,
+    maturityDate:document.getElementById('fd-maturity-date').value,
+    maturityAmount:Math.round(p+p*(r/100)*(t/12)),
+    status:document.getElementById('fd-status').value
+  };
+  if(!rec.memberId||!rec.principal){alert('Member and Principal required.');return;}
+  if(id){const i=fds.findIndex(f=>f.id===id);fds[i]=rec;}else fds.push(rec);
+  DB.set('fixedDeposits',fds);closeModal('modal-fixed-deposit');renderFixedDeposits();
+}
+function deleteFixedDeposit(id){if(!confirm('Delete?'))return;DB.set('fixedDeposits',DB.get('fixedDeposits').filter(f=>f.id!==id));renderFixedDeposits();}
+function renderFixedDeposits() {
+  const search=(document.getElementById('fd-search').value||'').toLowerCase();
+  const sf=document.getElementById('fd-filter-status').value;
+  let fds=DB.get('fixedDeposits').filter(f=>{
+    const ms=!search||f.memberName.toLowerCase().includes(search)||f.memberId.toLowerCase().includes(search);
+    const mst=!sf||f.status===sf;
+    return ms&&mst;
+  });
+  const tbody=document.getElementById('fd-tbody');
+  if(!fds.length){tbody.innerHTML='<tr><td colspan="11"><div class="empty-state"><div class="empty-icon">🏦</div><p>No fixed deposits. Click "+ Add Fixed Deposit".</p></div></td></tr>';document.getElementById('fd-tfoot').innerHTML='';return;}
+  tbody.innerHTML=fds.map((f,i)=>`<tr>
+    <td>${i+1}</td><td>${f.memberId}</td><td>${f.memberName}</td><td>${f.depositDate}</td>
+    <td><strong>${fmt(f.principal)}</strong></td><td>${f.term} mo</td><td>${f.rate}%</td>
+    <td>${f.maturityDate||'—'}</td><td><strong>${fmt(f.maturityAmount)}</strong></td>
+    <td><span class="badge badge-${f.status==='Active'?'active':f.status==='Matured'?'matured':'inactive'}">${f.status}</span></td>
+    <td><button class="btn btn-danger btn-sm" onclick="deleteFixedDeposit('${f.id}')">🗑️</button></td>
+  </tr>`).join('');
+  const tp=fds.reduce((a,f)=>a+f.principal,0);
+  const tm=fds.reduce((a,f)=>a+f.maturityAmount,0);
+  document.getElementById('fd-tfoot').innerHTML=`<td colspan="4"><strong>TOTALS</strong></td><td><strong>${fmt(tp)}</strong></td><td colspan="3"></td><td><strong>${fmt(tm)}</strong></td><td colspan="2"></td>`;
+}
+
+// ===================== GROUP SAVINGS =====================
+function saveGroupSaving(){
+  const id=document.getElementById('gs-edit-id').value;
+  const gs=DB.get('groupSavings');
+  const rec={id:id||uid(),group:document.getElementById('gs-group').value.trim(),member:document.getElementById('gs-member').value.trim(),date:document.getElementById('gs-date').value,type:document.getElementById('gs-type').value,amount:parseFloat(document.getElementById('gs-amount').value)||0,notes:document.getElementById('gs-notes').value};
+  if(!rec.group||!rec.amount){alert('Group name and Amount required.');return;}
+  if(id){const i=gs.findIndex(g=>g.id===id);gs[i]=rec;}else gs.push(rec);
+  DB.set('groupSavings',gs);closeModal('modal-group-saving');renderGroupSavings();
+}
+function deleteGroupSaving(id){if(!confirm('Delete?'))return;DB.set('groupSavings',DB.get('groupSavings').filter(g=>g.id!==id));renderGroupSavings();}
+function renderGroupSavings(){
+  const search=(document.getElementById('gs-search').value||'').toLowerCase();
+  let gs=DB.get('groupSavings').filter(g=>!search||g.group.toLowerCase().includes(search)||g.member.toLowerCase().includes(search));
+  let runG={};
+  DB.get('groupSavings').sort((a,b)=>a.date.localeCompare(b.date)).forEach(g=>{
+    if(!runG[g.group])runG[g.group]=0;
+    runG[g.group]+=(g.type==='Deposit'?g.amount:-g.amount);
+    g.runningBalance=runG[g.group];
+  });
+  const tbody=document.getElementById('gs-tbody');
+  if(!gs.length){tbody.innerHTML='<tr><td colspan="9"><div class="empty-state"><div class="empty-icon">🤝</div><p>No group savings. Click "+ Add Group Entry".</p></div></td></tr>';document.getElementById('gs-tfoot').innerHTML='';return;}
+  tbody.innerHTML=gs.map((g,i)=>`<tr>
+    <td>${i+1}</td><td>${g.group}</td><td>${g.member||'—'}</td><td>${g.date}</td>
+    <td><span class="badge ${g.type==='Deposit'?'badge-active':'badge-inactive'}">${g.type}</span></td>
+    <td><strong>${fmt(g.amount)}</strong></td><td>${fmt(g.runningBalance||0)}</td><td>${g.notes||'—'}</td>
+    <td><button class="btn btn-danger btn-sm" onclick="deleteGroupSaving('${g.id}')">🗑️</button></td>
+  </tr>`).join('');
+  const tot=gs.filter(g=>g.type==='Deposit').reduce((a,g)=>a+g.amount,0)-gs.filter(g=>g.type==='Withdrawal').reduce((a,g)=>a+g.amount,0);
+  document.getElementById('gs-tfoot').innerHTML=`<td colspan="5"><strong>NET BALANCE</strong></td><td><strong>${fmt(tot)}</strong></td><td colspan="3"></td>`;
+}
+
+// ===================== LOANS =====================
+function calcLoanInstalment(){
+  const P=parseFloat(document.getElementById('l-amount').value)||0;
+  const r=parseFloat(document.getElementById('l-rate').value)||0;
+  const n=parseInt(document.getElementById('l-term').value)||0;
+  if(P&&r&&n){
+    const mr=r/100/12;
+    const inst=mr===0?P/n:Math.round(P*mr*Math.pow(1+mr,n)/(Math.pow(1+mr,n)-1));
+    document.getElementById('l-instalment').value=inst.toLocaleString();
+    document.getElementById('l-total-repayable').value=(inst*n).toLocaleString();
+  }
+}
+function saveLoan(){
+  const id=document.getElementById('loan-edit-id').value;
+  const loans=DB.get('loans');
+  const P=parseFloat(document.getElementById('l-amount').value)||0;
+  const r=parseFloat(document.getElementById('l-rate').value)||0;
+  const n=parseInt(document.getElementById('l-term').value)||0;
+  const mr=r/100/12;
+  const inst=mr===0?P/n:Math.round(P*mr*Math.pow(1+mr,n)/(Math.pow(1+mr,n)-1));
+  const rec={
+    id:id||uid(),
+    loanId:document.getElementById('l-loan-id').value.trim(),
+    memberId:document.getElementById('l-member-id').value,
+    memberName:document.getElementById('l-member-name').value,
+    appDate:document.getElementById('l-app-date').value,
+    amount:P,purpose:document.getElementById('l-purpose').value,
+    rate:r,term:n,instalment:inst,totalRepayable:inst*n,
+    disburseDate:document.getElementById('l-disburse-date').value,
+    outstanding:inst*n,
+    status:document.getElementById('l-status').value,
+    guarantor1:document.getElementById('l-guarantor1').value,
+    guarantor2:document.getElementById('l-guarantor2').value
+  };
+  if(!rec.loanId||!rec.memberId||!rec.amount){alert('Loan ID, Member and Amount required.');return;}
+  if(id){const i=loans.findIndex(l=>l.id===id);loans[i]={...loans[i],...rec};}else loans.push(rec);
+  DB.set('loans',loans);populateLoanSelects();closeModal('modal-loan');
+  document.getElementById('loan-edit-id').value='';
+  renderLoans();
+}
+function deleteLoan(id){if(!confirm('Delete loan?'))return;DB.set('loans',DB.get('loans').filter(l=>l.id!==id));renderLoans();}
+function editLoan(id){
+  const l=DB.get('loans').find(l=>l.id===id);if(!l)return;
+  document.getElementById('loan-edit-id').value=l.id;
+  document.getElementById('l-loan-id').value=l.loanId;
+  document.getElementById('l-member-id').value=l.memberId;
+  document.getElementById('l-member-name').value=l.memberName;
+  document.getElementById('l-app-date').value=l.appDate;
+  document.getElementById('l-amount').value=l.amount;
+  document.getElementById('l-purpose').value=l.purpose||'';
+  document.getElementById('l-rate').value=l.rate;
+  document.getElementById('l-term').value=l.term;
+  document.getElementById('l-disburse-date').value=l.disburseDate||'';
+  document.getElementById('l-status').value=l.status;
+  document.getElementById('l-guarantor1').value=l.guarantor1||'';
+  document.getElementById('l-guarantor2').value=l.guarantor2||'';
+  calcLoanInstalment();
+  document.getElementById('modal-loan-title').textContent='Edit Loan';
+  openModal('modal-loan');
+}
+function renderLoans(){
+  const search=(document.getElementById('loan-search').value||'').toLowerCase();
+  const sf=document.getElementById('loan-filter-status').value;
+  let loans=DB.get('loans').filter(l=>{
+    const ms=!search||l.memberName.toLowerCase().includes(search)||l.loanId.toLowerCase().includes(search);
+    const mst=!sf||l.status===sf;
+    return ms&&mst;
+  });
+  const tbody=document.getElementById('loans-tbody');
+  if(!loans.length){tbody.innerHTML='<tr><td colspan="16"><div class="empty-state"><div class="empty-icon">📋</div><p>No loans found. Click "+ New Loan".</p></div></td></tr>';document.getElementById('loans-tfoot').innerHTML='';return;}
+  tbody.innerHTML=loans.map((l,i)=>`<tr>
+    <td>${i+1}</td><td><strong>${l.loanId}</strong></td><td>${l.memberId}</td><td>${l.memberName}</td>
+    <td>${l.appDate||'—'}</td><td>${fmt(l.amount)}</td><td>${l.purpose||'—'}</td>
+    <td>${l.rate}%</td><td>${l.term} mo</td><td>${fmt(l.instalment)}</td>
+    <td>${l.disburseDate||'—'}</td><td>${fmt(l.totalRepayable)}</td>
+    <td><strong>${fmt(l.outstanding||l.totalRepayable)}</strong></td>
+    <td><span class="badge badge-${l.status==='Active'?'active':l.status==='Settled'?'settled':l.status==='Overdue'?'overdue':'pending'}">${l.status}</span></td>
+    <td>${l.guarantor1||'—'}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="editLoan('${l.id}')">✏️</button> <button class="btn btn-danger btn-sm" onclick="deleteLoan('${l.id}')">🗑️</button></td>
+  </tr>`).join('');
+  const ta=loans.reduce((s,l)=>s+l.amount,0);
+  const to=loans.reduce((s,l)=>s+(l.outstanding||l.totalRepayable||0),0);
+  document.getElementById('loans-tfoot').innerHTML=`<td colspan="5"><strong>TOTALS (${loans.length})</strong></td><td><strong>${fmt(ta)}</strong></td><td colspan="6"></td><td><strong>${fmt(to)}</strong></td><td colspan="3"></td>`;
+}
+
+// ===================== REPAYMENTS =====================
+function saveRepayment(){
+  const id=document.getElementById('rep-edit-id').value;
+  const reps=DB.get('repayments');
+  const loanId=document.getElementById('r-loan-id').value;
+  const amountPaid=parseFloat(document.getElementById('r-amount').value)||0;
+  const balanceBefore=parseFloat(document.getElementById('r-balance-before').value)||0;
+  const principal=parseFloat(document.getElementById('r-principal').value)||0;
+  const interest=parseFloat(document.getElementById('r-interest').value)||0;
+  const balanceAfter=parseFloat(document.getElementById('r-balance-after').value)||0;
+  const rec={id:id||uid(),loanId,memberName:document.getElementById('r-member-name').value,date:document.getElementById('r-date').value,amountPaid,principalPaid:principal,interestPaid:interest,balanceBefore,balanceAfter,mode:document.getElementById('r-mode').value,notes:document.getElementById('r-notes').value};
+  if(!loanId||!amountPaid||!rec.date){alert('Loan, Date and Amount required.');return;}
+  if(id){const i=reps.findIndex(r=>r.id===id);reps[i]=rec;}else reps.push(rec);
+  DB.set('repayments',reps);
+  // Update loan outstanding
+  const loans=DB.get('loans');
+  const li=loans.findIndex(l=>l.loanId===loanId);
+  if(li>=0){loans[li].outstanding=Math.max(0,balanceAfter);if(balanceAfter<=0)loans[li].status='Settled';DB.set('loans',loans);}
+  closeModal('modal-repayment');
+  ['rep-edit-id','r-date','r-amount','r-rate','r-interest','r-principal','r-balance-before','r-balance-after','r-notes'].forEach(x=>{const el=document.getElementById(x);if(el)el.value='';});
+  document.getElementById('r-loan-id').value='';document.getElementById('r-member-name').value='';
+  renderRepayments();
+}
+function deleteRepayment(id){if(!confirm('Delete?'))return;DB.set('repayments',DB.get('repayments').filter(r=>r.id!==id));renderRepayments();}
+function renderRepayments(){
+  populateLoanSelects();
+  const search=(document.getElementById('rep-search').value||'').toLowerCase();
+  let reps=DB.get('repayments').filter(r=>!search||r.memberName.toLowerCase().includes(search)||r.loanId.toLowerCase().includes(search));
+  const tbody=document.getElementById('rep-tbody');
+  if(!reps.length){tbody.innerHTML='<tr><td colspan="12"><div class="empty-state"><div class="empty-icon">💳</div><p>No repayments. Click "+ Record Repayment".</p></div></td></tr>';document.getElementById('rep-tfoot').innerHTML='';return;}
+  tbody.innerHTML=reps.map((r,i)=>`<tr>
+    <td>${i+1}</td><td><strong>${r.loanId}</strong></td><td>${r.memberName}</td><td>${r.date}</td>
+    <td><strong>${fmt(r.amountPaid)}</strong></td><td>${fmt(r.principalPaid)}</td><td>${fmt(r.interestPaid)}</td>
+    <td>${fmt(r.balanceBefore)}</td><td>${fmt(r.balanceAfter)}</td><td>${r.mode||'Cash'}</td><td>${r.notes||'—'}</td>
+    <td><button class="btn btn-outline btn-sm" onclick="smsRepaymentAlert('${r.id}')" title="Send SMS alert">📱</button> <button class="btn btn-danger btn-sm" onclick="deleteRepayment('${r.id}')">🗑️</button></td>
+  </tr>`).join('');
+  const tot=reps.reduce((s,r)=>s+r.amountPaid,0);
+  document.getElementById('rep-tfoot').innerHTML=`<td colspan="4"><strong>TOTAL PAID</strong></td><td><strong>${fmt(tot)}</strong></td><td colspan="7"></td>`;
+}
+
+// ===================== LOAN SCHEDULE =====================
+function calcSchedule(){
+  const P=parseFloat(document.getElementById('sch-amount').value)||0;
+  const annualR=parseFloat(document.getElementById('sch-rate').value)||0;
+  const n=parseInt(document.getElementById('sch-term').value)||0;
+  const startDate=document.getElementById('sch-date').value;
+  if(!P||!annualR||!n){document.getElementById('schedule-table-wrapper').style.display='none';document.getElementById('schedule-summary').style.display='none';return;}
+  const mr=annualR/100/12;
+  const inst=mr===0?P/n:Math.round(P*mr*Math.pow(1+mr,n)/(Math.pow(1+mr,n)-1));
+  const totalPay=inst*n;
+  const totalInt=totalPay-P;
+  document.getElementById('schedule-summary').style.display='grid';
+  document.getElementById('schedule-summary').innerHTML=`
+    <div class="sum-box"><div class="sum-val">${fmt(inst)}</div><div class="sum-lbl">Monthly Instalment</div></div>
+    <div class="sum-box"><div class="sum-val">${fmt(totalPay)}</div><div class="sum-lbl">Total Repayable</div></div>
+    <div class="sum-box"><div class="sum-val">${fmt(totalInt)}</div><div class="sum-lbl">Total Interest</div></div>`;
+  let balance=P; const rows=[];
+  for(let i=1;i<=n;i++){
+    const interest=Math.round(balance*mr);
+    const principal=Math.min(inst-interest,balance);
+    const closing=Math.max(0,balance-principal);
+    let payDate='—';
+    if(startDate){const d=new Date(startDate);d.setMonth(d.getMonth()+i);payDate=d.toISOString().split('T')[0];}
+    rows.push(`<tr><td>${i}</td><td>${payDate}</td><td>${fmt(balance)}</td><td>${fmt(inst)}</td><td>${fmt(principal)}</td><td>${fmt(interest)}</td><td>${fmt(closing)}</td></tr>`);
+    balance=closing;
+  }
+  document.getElementById('schedule-tbody').innerHTML=rows.join('');
+  document.getElementById('schedule-table-wrapper').style.display='block';
+}
+
+// ===================== OVERDUE TRACKER =====================
+function refreshOverdue(){
+  const loans=DB.get('loans').filter(l=>l.status==='Active'||l.status==='Overdue');
+  const now=new Date();
+  const overdue=[];
+  loans.forEach(l=>{
+    if(!l.disburseDate) return;
+    const disburse=new Date(l.disburseDate);
+    const monthsElapsed=Math.floor((now-disburse)/(1000*60*60*24*30));
+    const reps=DB.get('repayments').filter(r=>r.loanId===l.loanId);
+    const totalPaid=reps.reduce((s,r)=>s+r.amountPaid,0);
+    const expected=Math.min(monthsElapsed,l.term)*(l.instalment||0);
+    const deficit=expected-totalPaid;
+    if(deficit>0){
+      const daysOverdue=Math.round(deficit/(l.instalment||1)*30);
+      overdue.push({...l,monthsElapsed,totalPaid,deficit,daysOverdue,
+        overdueStatus:daysOverdue>90?'Critical':daysOverdue>30?'Serious':'Watch'});
+    }
+  });
+  const alert=document.getElementById('overdue-alert');
+  alert.textContent=overdue.length?`⚠️ ${overdue.length} loan(s) are overdue or falling behind on payments.`:'✅ No overdue loans detected. All active loans are on track.';
+  alert.className=overdue.length?'alert alert-warning':'alert alert-success';
+  const tbody=document.getElementById('overdue-tbody');
+  if(!overdue.length){tbody.innerHTML='<tr><td colspan="11"><div class="empty-state"><div class="empty-icon">✅</div><p>No overdue loans.</p></div></td></tr>';return;}
+  tbody.innerHTML=overdue.map((o,i)=>`<tr>
+    <td>${i+1}</td><td><strong>${o.loanId}</strong></td><td>${o.memberId}</td><td>${o.memberName}</td>
+    <td>${fmt(o.amount)}</td><td>${fmt(o.instalment)}</td><td>${o.disburseDate}</td>
+    <td>${o.daysOverdue} days</td>
+    <td><span class="badge badge-${o.overdueStatus==='Critical'?'overdue':'pending'}">${o.overdueStatus}</span></td>
+    <td><input type="text" placeholder="Action taken…" style="width:150px;padding:4px 8px;font-size:12px;border:1px solid #ddd;border-radius:4px;"></td>
+    <td><button class="btn btn-outline btn-sm" onclick="smsOverdueReminder('${o.loanId}')" title="Send SMS reminder">📱</button> <button class="btn btn-outline btn-sm" onclick="editLoan('${o.id}')">Update</button></td>
+  </tr>`).join('');
+}
+
+// ===================== CASH BOOK =====================
+function saveOpeningBalance(){
+  DB.setObj('cashbook_meta',{opening:parseFloat(document.getElementById('cb-opening').value)||0});
+  renderCashBook();
+}
+function saveCashbookEntry(){
+  const id=document.getElementById('cb-edit-id').value;
+  const entries=DB.get('cashbook');
+  const rec={id:id||uid(),date:document.getElementById('cb-date').value,description:document.getElementById('cb-description').value,income:parseFloat(document.getElementById('cb-income').value)||0,expenditure:parseFloat(document.getElementById('cb-expenditure').value)||0,category:document.getElementById('cb-category').value,reference:document.getElementById('cb-reference').value};
+  if(!rec.date||!rec.description){alert('Date and Description required.');return;}
+  if(id){const i=entries.findIndex(e=>e.id===id);entries[i]=rec;}else entries.push(rec);
+  DB.set('cashbook',entries);closeModal('modal-cashbook');
+  ['cb-edit-id','cb-date','cb-description','cb-income','cb-expenditure','cb-reference'].forEach(x=>document.getElementById(x).value='');
+  renderCashBook();
+}
+function deleteCashbookEntry(id){if(!confirm('Delete?'))return;DB.set('cashbook',DB.get('cashbook').filter(e=>e.id!==id));renderCashBook();}
+function renderCashBook(){
+  const meta=DB.getObj('cashbook_meta',{opening:0});
+  document.getElementById('cb-opening').value=meta.opening||'';
+  const search=(document.getElementById('cb-search').value||'').toLowerCase();
+  const cf=document.getElementById('cb-filter-cat').value;
+  let entries=DB.get('cashbook').sort((a,b)=>a.date.localeCompare(b.date));
+  let runBal=meta.opening||0;
+  entries.forEach(e=>{runBal+=(e.income||0)-(e.expenditure||0);e.runningBalance=runBal;});
+  const filtered=entries.filter(e=>{
+    const ms=!search||e.description.toLowerCase().includes(search)||(e.reference||'').toLowerCase().includes(search);
+    const mc=!cf||e.category===cf;
+    return ms&&mc;
+  });
+  const tbody=document.getElementById('cb-tbody');
+  if(!filtered.length){tbody.innerHTML='<tr><td colspan="9"><div class="empty-state"><div class="empty-icon">📒</div><p>No cash book entries. Click "+ Add Entry".</p></div></td></tr>';document.getElementById('cb-tfoot').innerHTML='';return;}
+  tbody.innerHTML=filtered.map((e,i)=>`<tr>
+    <td>${i+1}</td><td>${e.date}</td><td>${e.description}</td>
+    <td style="color:var(--success);font-weight:500;">${e.income?fmt(e.income):'—'}</td>
+    <td style="color:var(--danger);font-weight:500;">${e.expenditure?fmt(e.expenditure):'—'}</td>
+    <td><strong>${fmt(e.runningBalance)}</strong></td><td>${e.category}</td><td>${e.reference||'—'}</td>
+    <td><button class="btn btn-danger btn-sm" onclick="deleteCashbookEntry('${e.id}')">🗑️</button></td>
+  </tr>`).join('');
+  const ti=filtered.reduce((s,e)=>s+(e.income||0),0);
+  const te=filtered.reduce((s,e)=>s+(e.expenditure||0),0);
+  const closingBal=entries.length?entries[entries.length-1].runningBalance:(meta.opening||0);
+  document.getElementById('cb-tfoot').innerHTML=`<td colspan="3"><strong>TOTALS</strong></td><td><strong style="color:var(--success)">${fmt(ti)}</strong></td><td><strong style="color:var(--danger)">${fmt(te)}</strong></td><td><strong>${fmt(closingBal)}</strong></td><td colspan="3"></td>`;
+}
+
+// ===================== INTEREST CALCULATORS =====================
+function calcSimpleInterest(){
+  const P=parseFloat(document.getElementById('si-principal').value)||0;
+  const r=parseFloat(document.getElementById('si-rate').value)||0;
+  const t=parseFloat(document.getElementById('si-time').value)||0;
+  if(P&&r&&t){
+    const I=P*(r/100)*(t/12);
+    document.getElementById('si-interest-val').textContent=fmt(Math.round(I));
+    document.getElementById('si-total-val').textContent=fmt(Math.round(P+I));
+    document.getElementById('si-result').hidden=false;
+  }
+}
+function calcCompoundInterest(){
+  const P=parseFloat(document.getElementById('ci-principal').value)||0;
+  const r=parseFloat(document.getElementById('ci-rate').value)||0;
+  const t=parseFloat(document.getElementById('ci-time').value)||0;
+  const n=parseFloat(document.getElementById('ci-freq').value)||12;
+  if(P&&r&&t){
+    const A=P*Math.pow(1+(r/100/n),(n*(t/12)));
+    document.getElementById('ci-interest-val').textContent=fmt(Math.round(A-P));
+    document.getElementById('ci-total-val').textContent=fmt(Math.round(A));
+    document.getElementById('ci-result').hidden=false;
+  }
+}
+function calcProjection(){
+  const monthly=parseFloat(document.getElementById('proj-monthly').value)||0;
+  const r=parseFloat(document.getElementById('proj-rate').value)||0;
+  const period=parseInt(document.getElementById('proj-period').value)||0;
+  const opening=parseFloat(document.getElementById('proj-opening').value)||0;
+  if(monthly&&r&&period){
+    const mr=r/100/12;
+    let balance=opening;let totalInterest=0;
+    for(let i=0;i<period;i++){const int=balance*mr;balance+=int+monthly;totalInterest+=int;}
+    const totalContrib=monthly*period;
+    document.getElementById('proj-total-contrib').textContent=fmt(Math.round(opening+totalContrib));
+    document.getElementById('proj-total-interest').textContent=fmt(Math.round(totalInterest));
+    document.getElementById('proj-final-balance').textContent=fmt(Math.round(balance));
+    document.getElementById('proj-result').hidden=false;
+  }
+}
+
+// ===================== MONTHLY REPORT =====================
+function generateReport(){
+  const month=parseInt(document.getElementById('report-month').value);
+  const year=parseInt(document.getElementById('report-year').value)||new Date().getFullYear();
+  const ms=`${year}-${String(month+1).padStart(2,'0')}`;
+  const members=DB.get('members');
+  const savings=DB.get('savings').filter(s=>s.date&&s.date.startsWith(ms));
+  const loans=DB.get('loans').filter(l=>l.appDate&&l.appDate.startsWith(ms));
+  const reps=DB.get('repayments').filter(r=>r.date&&r.date.startsWith(ms));
+  const fds=DB.get('fixedDeposits').filter(f=>f.depositDate&&f.depositDate.startsWith(ms));
+  const cbEntries=DB.get('cashbook').filter(e=>e.date&&e.date.startsWith(ms));
+  const allLoans=DB.get('loans');
+  const activeLoans=allLoans.filter(l=>l.status==='Active');
+  const totalSavingsBalance=DB.get('savings').filter(s=>s.date<=`${ms}-31`).reduce((s,x)=>s+(x.type==='Deposit'?x.amount:-x.amount),0);
+  const totalFD=DB.get('fixedDeposits').filter(f=>f.status==='Active').reduce((s,f)=>s+f.principal,0);
+  const body=document.getElementById('monthly-report-body');
+  body.innerHTML=`
+    <div style="text-align:center;margin-bottom:24px;">
+      <h2 style="font-family:'Playfair Display',serif;font-size:20px;color:var(--navy);">GOOD HOPE SACCO Ltd</h2>
+      <p style="color:var(--gray-500);font-size:13px;">Monthly Financial Report — ${monthName(month)} ${year}</p>
+      <p style="color:var(--gray-500);font-size:12px;">Moyo District, Uganda</p>
+    </div>
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Total Members</div><div class="kpi-value">${members.filter(m=>m.status==='Active').length}</div><div class="kpi-sub">New this month: ${members.filter(m=>m.dateJoined&&m.dateJoined.startsWith(ms)).length}</div></div>
+      <div class="kpi-card green"><div class="kpi-label">Net Savings Balance</div><div class="kpi-value" style="font-size:16px;">${fmt(totalSavingsBalance)}</div><div class="kpi-sub">Deposits: ${savings.filter(s=>s.type==='Deposit').length}</div></div>
+      <div class="kpi-card blue"><div class="kpi-label">Active Loans</div><div class="kpi-value">${activeLoans.length}</div><div class="kpi-sub">Outstanding: ${fmt(activeLoans.reduce((s,l)=>s+(l.outstanding||l.totalRepayable||0),0))}</div></div>
+      <div class="kpi-card red"><div class="kpi-label">Fixed Deposits</div><div class="kpi-value" style="font-size:16px;">${fmt(totalFD)}</div><div class="kpi-sub">${DB.get('fixedDeposits').filter(f=>f.status==='Active').length} active</div></div>
+    </div>
+    <hr class="divider">
+    <div class="report-grid">
+      <div>
+        <h4 style="font-size:13px;font-weight:600;color:var(--navy);margin-bottom:10px;">Savings Activity — ${monthName(month)} ${year}</h4>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead><tr style="background:var(--navy);color:white;"><th style="padding:8px;">Type</th><th style="padding:8px;">Count</th><th style="padding:8px;">Amount</th></tr></thead>
+          <tbody>
+            <tr><td style="padding:6px;">Deposits</td><td>${savings.filter(s=>s.type==='Deposit').length}</td><td>${fmt(savings.filter(s=>s.type==='Deposit').reduce((a,s)=>a+s.amount,0))}</td></tr>
+            <tr><td style="padding:6px;">Withdrawals</td><td>${savings.filter(s=>s.type==='Withdrawal').length}</td><td>${fmt(savings.filter(s=>s.type==='Withdrawal').reduce((a,s)=>a+s.amount,0))}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <h4 style="font-size:13px;font-weight:600;color:var(--navy);margin-bottom:10px;">Loan Activity — ${monthName(month)} ${year}</h4>
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead><tr style="background:var(--navy);color:white;"><th style="padding:8px;">Item</th><th style="padding:8px;">Count</th><th style="padding:8px;">Amount</th></tr></thead>
+          <tbody>
+            <tr><td style="padding:6px;">New Loans</td><td>${loans.length}</td><td>${fmt(loans.reduce((s,l)=>s+l.amount,0))}</td></tr>
+            <tr><td style="padding:6px;">Repayments</td><td>${reps.length}</td><td>${fmt(reps.reduce((s,r)=>s+r.amountPaid,0))}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <hr class="divider">
+    <div>
+      <h4 style="font-size:13px;font-weight:600;color:var(--navy);margin-bottom:10px;">Cash Book Summary — ${monthName(month)} ${year}</h4>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        <thead><tr style="background:var(--navy);color:white;"><th style="padding:8px;">Description</th><th style="padding:8px;">Date</th><th style="padding:8px;">Income</th><th style="padding:8px;">Expenditure</th><th style="padding:8px;">Category</th></tr></thead>
+        <tbody>${cbEntries.length?cbEntries.map(e=>`<tr><td style="padding:6px;">${e.description}</td><td>${e.date}</td><td style="color:var(--success)">${e.income?fmt(e.income):'—'}</td><td style="color:var(--danger)">${e.expenditure?fmt(e.expenditure):'—'}</td><td>${e.category}</td></tr>`).join(''):'<tr><td colspan="5" style="text-align:center;padding:12px;color:var(--gray-500);">No cash book entries this month</td></tr>'}</tbody>
+        <tfoot><tr style="background:var(--gold-pale);font-weight:600;"><td colspan="2" style="padding:6px;">TOTALS</td><td style="color:var(--success)">${fmt(cbEntries.reduce((s,e)=>s+(e.income||0),0))}</td><td style="color:var(--danger)">${fmt(cbEntries.reduce((s,e)=>s+(e.expenditure||0),0))}</td><td></td></tr></tfoot>
+      </table>
+    </div>
+    <hr class="divider">
+    <p style="font-size:11px;color:var(--gray-500);text-align:center;margin-top:16px;">Report generated on ${new Date().toLocaleDateString()} | GOOD HOPE SACCO Ltd — Moyo District, Uganda</p>
+  `;
+}
+
+// ===================== CHART OF ACCOUNTS =====================
+const DEFAULT_COA=[
+  {code:'1001',name:'Cash on Hand',type:'Asset',desc:'Physical cash held at SACCO office',balance:0},
+  {code:'1002',name:'Bank — Stanbic Moyo',type:'Asset',desc:'Main SACCO bank account',balance:0},
+  {code:'1100',name:'Member Savings',type:'Liability',desc:'Total savings owed to members',balance:0},
+  {code:'1101',name:'Fixed Deposits',type:'Liability',desc:'Member fixed deposit balances',balance:0},
+  {code:'2000',name:'Loans Receivable',type:'Asset',desc:'Outstanding loan balances from members',balance:0},
+  {code:'3000',name:'Share Capital',type:'Equity',desc:'Members share capital contributions',balance:0},
+  {code:'3001',name:'Retained Surplus',type:'Equity',desc:'Accumulated surplus from operations',balance:0},
+  {code:'4000',name:'Interest Income',type:'Income',desc:'Interest charged on loans',balance:0},
+  {code:'4001',name:'Entrance Fees',type:'Income',desc:'Fees from new members',balance:0},
+  {code:'5000',name:'Administrative Expenses',type:'Expense',desc:'Office and management expenses',balance:0},
+  {code:'5001',name:'Interest Expense',type:'Expense',desc:'Interest paid on fixed deposits',balance:0},
+];
+function saveCOA(){
+  const id=document.getElementById('coa-edit-id').value;
+  const coas=DB.get('coa');
+  const rec={id:id||uid(),code:document.getElementById('coa-code').value,name:document.getElementById('coa-name').value,type:document.getElementById('coa-type').value,desc:document.getElementById('coa-desc').value,balance:parseFloat(document.getElementById('coa-balance').value)||0};
+  if(!rec.code||!rec.name){alert('Code and Name required.');return;}
+  if(id){const i=coas.findIndex(c=>c.id===id);coas[i]=rec;}else coas.push(rec);
+  DB.set('coa',coas);closeModal('modal-coa');
+  document.getElementById('coa-edit-id').value='';
+  renderCOA();
+}
+function deleteCOA(id){if(!confirm('Delete account?'))return;DB.set('coa',DB.get('coa').filter(c=>c.id!==id));renderCOA();}
+function renderCOA(){
+  let coas=DB.get('coa');
+  if(!coas.length){DB.set('coa',DEFAULT_COA.map(c=>({...c,id:uid()})));coas=DB.get('coa');}
+  const types=['Asset','Liability','Equity','Income','Expense'];
+  const tbody=document.getElementById('coa-tbody');
+  tbody.innerHTML=types.map(type=>{
+    const items=coas.filter(c=>c.type===type);
+    const total=items.reduce((s,c)=>s+(c.balance||0),0);
+    return `<tr><td colspan="6" class="coa-type">${type.toUpperCase()}S</td></tr>`
+      +items.map(c=>`<tr><td>${c.code}</td><td>${c.name}</td><td>${c.type}</td><td>${c.desc||'—'}</td><td>${fmt(c.balance)}</td>
+        <td><button class="btn btn-danger btn-sm" onclick="deleteCOA('${c.id}')">🗑️</button></td></tr>`).join('')
+      +`<tr class="coa-total"><td colspan="4"><strong>Total ${type}s</strong></td><td><strong>${fmt(total)}</strong></td><td></td></tr>`;
+  }).join('');
+}
+
+// ===================== DASHBOARD =====================
+function renderDashboard(){
+  const members=DB.get('members');
+  const savings=DB.get('savings');
+  const loans=DB.get('loans');
+  const fds=DB.get('fixedDeposits');
+  const reps=DB.get('repayments');
+  const activeM=members.filter(m=>m.status==='Active').length;
+  const netSavings=savings.reduce((s,x)=>s+(x.type==='Deposit'?x.amount:-x.amount),0);
+  const activeLoans=loans.filter(l=>l.status==='Active');
+  const totalOutstanding=activeLoans.reduce((s,l)=>s+(l.outstanding||l.totalRepayable||0),0);
+  const totalFD=fds.filter(f=>f.status==='Active').reduce((s,f)=>s+f.principal,0);
+  const totalShareCapital=members.reduce((s,m)=>s+(m.shareCapital||0),0);
+  const meta=DB.getObj('cashbook_meta',{opening:0});
+  const cbEntries=DB.get('cashbook').sort((a,b)=>a.date.localeCompare(b.date));
+  let runBal=meta.opening||0;cbEntries.forEach(e=>{runBal+=(e.income||0)-(e.expenditure||0);e.runningBalance=runBal;});
+  document.getElementById('kpi-grid').innerHTML=`
+    <div class="kpi-card"><div class="kpi-label">Active Members</div><div class="kpi-value">${activeM}</div><div class="kpi-sub">${members.length} total registered</div></div>
+    <div class="kpi-card green"><div class="kpi-label">Net Savings Balance</div><div class="kpi-value" style="font-size:17px;">${fmt(netSavings)}</div><div class="kpi-sub">${savings.length} transactions</div></div>
+    <div class="kpi-card blue"><div class="kpi-label">Active Loans Outstanding</div><div class="kpi-value" style="font-size:17px;">${fmt(totalOutstanding)}</div><div class="kpi-sub">${activeLoans.length} active loans</div></div>
+    <div class="kpi-card"><div class="kpi-label">Fixed Deposits</div><div class="kpi-value" style="font-size:17px;">${fmt(totalFD)}</div><div class="kpi-sub">${fds.filter(f=>f.status==='Active').length} active FDs</div></div>
+    <div class="kpi-card"><div class="kpi-label">Share Capital</div><div class="kpi-value" style="font-size:17px;">${fmt(totalShareCapital)}</div><div class="kpi-sub">All members</div></div>
+    <div class="kpi-card"><div class="kpi-label">Total Loans Issued</div><div class="kpi-value">${loans.length}</div><div class="kpi-sub">${loans.filter(l=>l.status==='Settled').length} settled</div></div>
+    <div class="kpi-card green"><div class="kpi-label">Cash Book Balance</div><div class="kpi-value" style="font-size:17px;">${fmt(runBal)}</div><div class="kpi-sub">${cbEntries.length} entries</div></div>
+    <div class="kpi-card red"><div class="kpi-label">Overdue Loans</div><div class="kpi-value">${loans.filter(l=>l.status==='Overdue').length}</div><div class="kpi-sub">Needs attention</div></div>
+  `;
+  // Recent members
+  const recentM=members.slice(-5).reverse();
+  document.getElementById('dash-recent-members').innerHTML=recentM.length?`<table style="width:100%;font-size:12px;border-collapse:collapse;">${recentM.map(m=>`<tr style="border-bottom:1px solid var(--gray-100);"><td style="padding:7px 0;">${m.memberId}</td><td>${m.name}</td><td><span class="badge badge-${m.status==='Active'?'active':'inactive'}">${m.status}</span></td></tr>`).join('')}</table>`:'<div class="empty-state"><p>No members yet</p></div>';
+  // Loans summary
+  const recentL=activeLoans.slice(-5);
+  document.getElementById('dash-loans-summary').innerHTML=recentL.length?`<table style="width:100%;font-size:12px;border-collapse:collapse;">${recentL.map(l=>`<tr style="border-bottom:1px solid var(--gray-100);"><td style="padding:7px 0;">${l.loanId}</td><td>${l.memberName}</td><td>${fmt(l.outstanding||l.totalRepayable)}</td></tr>`).join('')}</table>`:'<div class="empty-state"><p>No active loans</p></div>';
+  // Overdue
+  const overdueLoans=loans.filter(l=>l.status==='Overdue');
+  document.getElementById('dash-overdue').innerHTML=overdueLoans.length?`<div class="alert alert-warning">${overdueLoans.length} loan(s) marked overdue</div><table style="width:100%;font-size:12px;border-collapse:collapse;">${overdueLoans.slice(0,5).map(l=>`<tr style="border-bottom:1px solid var(--gray-100);"><td style="padding:7px 0;">${l.loanId}</td><td>${l.memberName}</td><td>${fmt(l.outstanding||l.totalRepayable)}</td></tr>`).join('')}</table>`:'<div class="alert alert-success">✅ No overdue loans.</div>';
+  // Cash book recent
+  const recentCB=cbEntries.slice(-5).reverse();
+  document.getElementById('dash-cashbook').innerHTML=recentCB.length?`<table style="width:100%;font-size:12px;border-collapse:collapse;">${recentCB.map(e=>`<tr style="border-bottom:1px solid var(--gray-100);"><td style="padding:7px 0;">${e.date}</td><td>${e.description}</td><td style="color:${e.income?'var(--success)':'var(--danger)'};">${e.income?'+'+fmt(e.income):'-'+fmt(e.expenditure)}</td></tr>`).join('')}</table>`:'<div class="empty-state"><p>No cash book entries</p></div>';
+}
+
+// ===================== SMS ALERTS =====================
+// Opens the phone's own SMS app with a pre-filled message — no gateway, no API key, no cost beyond the member's/office SIM's normal SMS rate.
+function toUgPhone(phone){
+  if(!phone) return '';
+  let p = phone.replace(/[^\d+]/g,'');
+  if(p.startsWith('+')) return p;
+  if(p.startsWith('256')) return '+'+p;
+  if(p.startsWith('0')) return '+256'+p.substring(1);
+  return '+256'+p;
+}
+function sendSMS(phone, message){
+  const p = toUgPhone(phone);
+  if(!p || p==='+256'){ alert('No phone number on file for this member. Add one in the Members module first.'); return; }
+  window.location.href = `sms:${p}?body=${encodeURIComponent(message)}`;
+}
+function smsSavingsAlert(id){
+  const s = DB.get('savings').find(x=>x.id===id);
+  if(!s) return;
+  const member = DB.get('members').find(m=>m.memberId===s.memberId);
+  const msg = `Dear ${s.memberName}, your ${s.type.toLowerCase()} of UGX ${Math.round(s.amount).toLocaleString()} on ${s.date} has been recorded. New balance: UGX ${Math.round(s.runningBalance||0).toLocaleString()}. - Good Hope SACCO`;
+  sendSMS(member?member.phone:'', msg);
+}
+function smsRepaymentAlert(id){
+  const r = DB.get('repayments').find(x=>x.id===id);
+  if(!r) return;
+  const loan = DB.get('loans').find(l=>l.loanId===r.loanId);
+  const member = loan ? DB.get('members').find(m=>m.memberId===loan.memberId) : null;
+  const msg = `Dear ${r.memberName}, we received your loan repayment of UGX ${Math.round(r.amountPaid).toLocaleString()} on ${r.date}. Outstanding balance: UGX ${Math.round(r.balanceAfter).toLocaleString()}. - Good Hope SACCO`;
+  sendSMS(member?member.phone:'', msg);
+}
+function smsOverdueReminder(loanId){
+  const l = DB.get('loans').find(x=>x.loanId===loanId);
+  if(!l) return;
+  const member = DB.get('members').find(m=>m.memberId===l.memberId);
+  const msg = `Dear ${l.memberName}, your loan ${l.loanId} instalment is overdue. Kindly make a payment or visit Good Hope SACCO office as soon as possible. Thank you.`;
+  sendSMS(member?member.phone:'', msg);
+}
+
+// ===================== MEMBER SELF-SERVICE PORTAL =====================
+// Look-up limited to the logged-in member's own records — not a separate remote login.
+// True remote/independent access from each member's own phone would need the data hosted
+// with per-member accounts on a real server, which this single-file app does not have.
+function portalReset(){
+  document.getElementById('portal-login').style.display='block';
+  document.getElementById('portal-content').style.display='none';
+  document.getElementById('portal-member-id').value='';
+  document.getElementById('portal-phone').value='';
+  document.getElementById('portal-error').textContent='';
+}
+function portalLogout(){ portalReset(); }
+function portalLogin(){
+  const mid=(document.getElementById('portal-member-id').value||'').trim();
+  const phone=(document.getElementById('portal-phone').value||'').trim();
+  const err=document.getElementById('portal-error');
+  err.textContent='';
+  if(!mid||!phone){ err.textContent='Enter both Member ID and phone number.'; return; }
+  const member=DB.get('members').find(m=>m.memberId.toLowerCase()===mid.toLowerCase());
+  if(!member){ err.textContent='Member ID not found.'; return; }
+  const norm = p => (p||'').replace(/\D/g,'').slice(-9);
+  if(norm(member.phone)!==norm(phone) || !norm(phone)){ err.textContent='Phone number does not match our records for this Member ID.'; return; }
+  renderPortal(member);
+  document.getElementById('portal-login').style.display='none';
+  document.getElementById('portal-content').style.display='block';
+}
+function renderPortal(member){
+  document.getElementById('portal-member-name').textContent=`${member.name} — ${member.memberId}`;
+  const savings=DB.get('savings').filter(s=>s.memberId===member.memberId).sort((a,b)=>a.date.localeCompare(b.date));
+  let bal=0;
+  savings.forEach(s=>{ bal += (s.type==='Deposit'?s.amount:-s.amount); s.runningBalance=bal; });
+  const loans=DB.get('loans').filter(l=>l.memberId===member.memberId);
+  const fds=DB.get('fixedDeposits').filter(f=>f.memberId===member.memberId);
+  document.getElementById('portal-kpis').innerHTML=`
+    <div class="kpi-card"><div class="kpi-label">Savings Balance</div><div class="kpi-value" style="font-size:17px;">${fmt(bal)}</div></div>
+    <div class="kpi-card green"><div class="kpi-label">Share Capital</div><div class="kpi-value" style="font-size:17px;">${fmt(member.shareCapital)}</div></div>
+    <div class="kpi-card blue"><div class="kpi-label">Active Loans</div><div class="kpi-value">${loans.filter(l=>l.status==='Active').length}</div></div>
+    <div class="kpi-card red"><div class="kpi-label">Fixed Deposits</div><div class="kpi-value" style="font-size:17px;">${fmt(fds.filter(f=>f.status==='Active').reduce((s,f)=>s+f.principal,0))}</div></div>`;
+  document.getElementById('portal-savings-tbody').innerHTML = savings.length
+    ? savings.slice().reverse().map(s=>`<tr><td>${s.date}</td><td>${s.type}</td><td>${fmt(s.amount)}</td><td>${fmt(s.runningBalance)}</td></tr>`).join('')
+    : '<tr><td colspan="4" style="text-align:center;color:var(--gray-500);padding:14px;">No savings transactions yet.</td></tr>';
+  document.getElementById('portal-loans-tbody').innerHTML = loans.length
+    ? loans.map(l=>`<tr><td>${l.loanId}</td><td>${fmt(l.amount)}</td><td>${fmt(l.outstanding||0)}</td><td>${l.status}</td></tr>`).join('')
+    : '<tr><td colspan="4" style="text-align:center;color:var(--gray-500);padding:14px;">No loans on record.</td></tr>';
+}
+
+// ===================== INIT =====================
+async function init(){
+  const overlay = document.getElementById('loading-overlay');
+  const hideOverlay = () => { if(overlay) overlay.style.display='none'; };
+  
+  // Hard timeout — overlay disappears after 500ms no matter what
+  const timeout = setTimeout(hideOverlay, 500);
+  
+  try {
+    await initDB();
+  } catch(e) {
+    console.warn('DB init error:', e);
+  }
+  
+  clearTimeout(timeout);
+  hideOverlay();
+  
+  document.getElementById('current-date').textContent=new Date().toLocaleDateString('en-UG',{weekday:'short',year:'numeric',month:'short',day:'numeric'});
+  document.getElementById('report-month').value=new Date().getMonth();
+  document.getElementById('report-year').value=new Date().getFullYear();
+  document.getElementById('sch-date').value=today();
+  populateMemberSelects();
+  populateLoanSelects();
+  renderCOA();
+  renderDashboard();
+}
+
+if (_firebaseConfigured && _fbAuth) {
+  // Gate the whole app behind staff login. init() only runs after a successful sign-in.
+  document.getElementById('loading-overlay').style.display='none';
+  _fbAuth.onAuthStateChanged(user => {
+    const gate = document.getElementById('auth-gate');
+    const logoutBtn = document.getElementById('logout-btn');
+    if (user) {
+      gate.style.display = 'none';
+      logoutBtn.style.display = 'inline-flex';
+      document.getElementById('loading-overlay').style.display='flex';
+      init();
+    } else {
+      gate.style.display = 'flex';
+      logoutBtn.style.display = 'none';
+      document.getElementById('loading-overlay').style.display='none';
+    }
+  });
+} else {
+  // No Firebase configured yet — behave exactly as before (Claude cloud storage / localStorage, no login).
+  init();
+}
+</script>
+</body>
+</html>
